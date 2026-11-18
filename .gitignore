@@ -1,0 +1,24 @@
+# Eclipse workspace state (keep the CubeIDE project files inside project/).
+/.metadata/
+/.project
+
+# Generated firmware builds and debugger output.
+**/Debug/
+**/Release/
+*.launch
+*.elf
+*.hex
+*.bin
+*.map
+*.list
+*.su
+*.cyclo
+
+# Local credentials for the future ESP32 firmware.
+secrets.h
+secrets.local.h
+.env
+
+# Project-local downloaded toolchains and generated builds.
+/.tools/
+/.build/
