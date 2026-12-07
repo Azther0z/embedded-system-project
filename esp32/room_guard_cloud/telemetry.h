@@ -37,15 +37,28 @@ static inline size_t formatBridgeTelemetry(char *out, size_t capacity,
   if (!out || !capacity) return 0U;
   out[0] = '\0';
   if (!reading || reading->light_raw > 4095U || reading->alarm > 1U ||
-      reading->simulated > 1U || !sampleUnixMs) return 0U;
+      reading->simulated > 1U || reading->faults > 3U ||
+      reading->raw_temperature > 1U || reading->temperature_raw > 4095U ||
+      (reading->raw_temperature && reading->simulated) || !sampleUnixMs) return 0U;
+  char temperature[8], light[6], raw[6];
+  if (reading->raw_temperature && !(reading->faults & 1U))
+    snprintf(raw, sizeof(raw), "%u", (unsigned int)reading->temperature_raw);
+  else snprintf(raw, sizeof(raw), "null");
+  if ((reading->faults & 1U) || reading->raw_temperature) snprintf(temperature, sizeof(temperature), "null");
+  else snprintf(temperature, sizeof(temperature), "%d", (int)reading->temperature_centi_c);
+  if (reading->faults & 2U) snprintf(light, sizeof(light), "null");
+  else snprintf(light, sizeof(light), "%u", (unsigned int)reading->light_raw);
   int length = snprintf(out, capacity,
-      "{\"data\":{\"temperature_centi_c\":%d,\"light_raw\":%u,"
+      "{\"data\":{\"temperature_centi_c\":%s,\"light_raw\":%s,"
       "\"alarm\":%s,\"simulated\":%s,\"boot_id\":\"%08" PRIx32
       "\",\"sequence\":%" PRIu32 ",\"source_uptime_ms\":%" PRIu32
-      ",\"sample_unix_ms\":%" PRIu64 "}}",
-      (int)reading->temperature_centi_c, (unsigned int)reading->light_raw,
+      ",\"sample_unix_ms\":%" PRIu64 ",\"temperature_fault\":%s,\"light_fault\":%s,\"temperature_mode\":\"%s\",\"temperature_raw\":%s}}",
+      temperature, light,
       reading->alarm ? "true" : "false", reading->simulated ? "true" : "false",
-      bootId, reading->sequence, reading->uptime_ms, sampleUnixMs);
+      bootId, reading->sequence, reading->uptime_ms, sampleUnixMs,
+      (reading->faults & 1U) ? "true" : "false",
+      (reading->faults & 2U) ? "true" : "false",
+      reading->raw_temperature ? "raw" : "celsius", raw);
   if (length < 0 || (size_t)length >= capacity) { out[0] = '\0'; return 0U; }
   return (size_t)length;
 }

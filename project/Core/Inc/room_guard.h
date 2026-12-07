@@ -15,6 +15,9 @@ typedef struct
   uint16_t light_raw;
   uint8_t alarm;
   uint8_t simulated;
+  uint16_t temperature_raw;
+  uint8_t raw_temperature; /* 1: raw-only input, no valid Celsius value */
+  uint8_t faults; /* bit 0: invalid temperature; bit 1: invalid light */
 } RoomGuardReading;
 
 /* Returns bytes excluding NUL, or zero for invalid input/insufficient space.

@@ -3,6 +3,7 @@
 #include <HTTPClient.h>
 #include <esp_random.h>
 #include <time.h>
+#include <sys/time.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
@@ -15,7 +16,7 @@ extern const uint8_t bundleStart[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t bundleEnd[] asm("_binary_x509_crt_bundle_end");
 static WiFiClientSecure transport;
 static const uint32_t RETRY_MS = 15000U;
-static const uint32_t PUBLISH_MS = 2000U;
+static const uint32_t PUBLISH_MS = 1000U;
 static uint32_t lastWifiAttempt;
 static uint32_t lastPublish;
 static uint32_t publishInterval = PUBLISH_MS;
@@ -44,9 +45,11 @@ static void readStm32(void *)
           reading.uptime_ms == previous.uptime_ms) continue;
       previous = reading;
       havePrevious = true;
-      time_t stamp = time(NULL);
+      struct timeval stamp;
+      gettimeofday(&stamp, NULL);
       ReceivedSample sample = {reading, millis(),
-        stamp >= 1767225600LL ? (uint64_t)stamp * 1000ULL : 0ULL, ++generation};
+        stamp.tv_sec >= 1767225600LL ?
+          (uint64_t)stamp.tv_sec * 1000ULL + (uint64_t)stamp.tv_usec / 1000ULL : 0ULL, ++generation};
       xQueueOverwrite(samples, &sample);
     }
     vTaskDelay(pdMS_TO_TICKS(5));
@@ -107,7 +110,7 @@ void loop()
   if (time(NULL) < 1767225600LL) { delay(10); return; }
   if ((uint32_t)(now - lastPublish) >= publishInterval)
   {
-    char payload[320];
+    char payload[448];
     ReceivedSample sample;
     if (xQueuePeek(samples, &sample, 0) != pdTRUE || !sample.unixMs ||
         sample.generation == publishedGeneration ||
@@ -137,12 +140,16 @@ void loop()
     }
     request.end();
     transport.stop();
-    lastPublish = millis();
     const bool success = status >= 200 && status < 300;
+    // Successful cadence is measured from request start, not completion.
+    // Slow HTTPS requests send only the latest sample; no catch-up queue.
+    lastPublish = success ? now : millis();
     publishInterval = success ? PUBLISH_MS : RETRY_MS;
     if (success) publishedGeneration = sample.generation;
     // Print neither request headers nor response bodies: they may be sensitive.
-    Serial.printf("STM32 sample upload HTTP status: %d\n", status);
+    Serial.printf("STM32 sample upload HTTP status: %d, MS=%lu, SEQ=%lu\n",
+                  status, (unsigned long)millis(),
+                  (unsigned long)sample.reading.sequence);
   }
   delay(10);
 }

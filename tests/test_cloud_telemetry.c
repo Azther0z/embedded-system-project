@@ -4,7 +4,7 @@
 
 int main(void)
 {
-  char payload[320];
+  char payload[384];
   size_t length = formatSimulatedTelemetry(payload, sizeof(payload), 1, 0, 1800000000000ULL);
   assert(length == strlen(payload));
   assert(strcmp(payload, "{\"data\":{\"temperature_centi_c\":2500,\"light_raw\":400,"

@@ -9,6 +9,9 @@ import termios
 
 
 def main():
+    bridge = sys.argv[1:] == ['--bridge']
+    if sys.argv[1:] and not bridge:
+        raise SystemExit('Usage: uart_monitor.py [--bridge]')
     ports = glob.glob('/dev/serial/by-id/*STLink*')
     if len(ports) != 1:
         raise SystemExit('Connect one Nucleo through its ST-LINK USB connector.')
@@ -25,7 +28,8 @@ def main():
         settings[6][termios.VTIME] = 1
         termios.tcsetattr(fd, termios.TCSANOW, settings)
         termios.tcflush(fd, termios.TCIFLUSH)
-        print('STM32 sensor test — raw values, not degrees or lux. Ctrl+C exits.', flush=True)
+        print('STM32 bridge frames: SIM=1 simulated; V=3 raw-only. Ctrl+C exits.' if bridge else
+              'STM32 live ADC at 10 Hz; EMA10 uses alpha=2/11; mV uses raw counts and assumes 3.3 V. Not degrees or lux. Ctrl+C exits.', flush=True)
         pending = b''
         while True:
             if not select.select([fd], [], [], 1)[0]:
@@ -37,7 +41,9 @@ def main():
             while b'\n' in pending:
                 line, pending = pending.split(b'\n', 1)
                 line = line.decode('ascii', errors='replace').strip()
-                if re.fullmatch(r'LIGHT_RAW=\d+,TEMP_RAW=\d+,MS=\d+|SENSOR_ADC_ERROR', line):
+                pattern = (r'V=[123],SEQ=\d+,MS=\d+,TEMP_CENTI=-?\d+,LIGHT=\d+,ALARM=[01],SIM=[01](?:,FAULT=[0-3])?(?:,TEMP_RAW=\d+)?'
+                           if bridge else r'LIGHT_RAW=\d+,TEMP_RAW=\d+(?:,LIGHT_EMA10=\d+,TEMP_EMA10=\d+)?(?:,LIGHT_MV_EST=\d+,TEMP_MV_EST=\d+)?(?:,VREF_RAW=\d+)?,MS=\d+|SENSOR_ADC_ERROR')
+                if re.fullmatch(pattern, line):
                     print(line, flush=True)
             if len(pending) > 256:
                 pending = b''

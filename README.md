@@ -1,14 +1,32 @@
+## Cloud cadence trial
+
+STM32 forwarding and ESP32 upload attempts now target 1000 ms (1 Hz). Sensor sampling and EMA remain 100 ms (10 Hz). Successful upload scheduling runs from request start; slow HTTPS requests limit the actual rate and only the latest sample is sent. Failures retain the 15-second retry delay. Device receipt timestamps now include milliseconds. This is a target rate, not a guarantee of dashboard refresh speed. NETPIE publishes a free monthly quota of 500,000 shadow operations and 800,000 API calls: https://docs.netpie.io/quota-netpie.html . Continuous 1 Hz shadow writes would exceed that monthly free quota.
+
+## Smoothing update
+
+Both ADC inputs use a ten-period exponential moving average (EMA), sampled every 100 ms with alpha = 2/11. The first successful sample initializes each filter. Failed ADC sample groups do not update either filter. UART prints original `LIGHT_RAW` / `TEMP_RAW` alongside `LIGHT_EMA10` / `TEMP_EMA10`; estimated millivolts still use the original counts. The local light alarm and cloud values use the rounded EMA counts, with the same >500 ON / <=500 OFF rule. Existing V3 wire field names remain unchanged: `LIGHT` and `TEMP_RAW` carry smoothed, uncalibrated ADC counts. The dashboard labels these as EMA10. No temperature calibration or hardware-fault detection is added. Filters restart on board reset.
+
 # Room Guard
 
-Current project state, recorded on 18 November 2026.
+Current status: 7 December 2026. Both boards now run the real ADC pipeline. The STM32 uses `ROOM_GUARD_DEVICE_TEST=2` and sends actual light and temperature input counts every two seconds. NETPIE shows `LIVE ADC — UNCALIBRATED`, counts, approximate volts, and sample age. Temperature is not converted to °C. This mode now activates D7 and the onboard LED when `LIGHT_RAW > 500`, and clears them at 500 or below. Temperature does not control this rule. The simulated alarm demo remains available in mode 0.
+
+Builds, native tests, and both firmware uploads passed. NETPIE directly displayed a current sample with temperature input 4090 counts (about 3.296 V) and light input 3 counts (about 0.002 V). Voltage uses an assumed 3.3 V ADC supply. The operator later corrected the sensor wiring and reported repeatable light and heat responses. Those observations do not establish calibrated temperature accuracy.
+
+The STM32 sends data to the ESP32, which uploads it to NETPIE. In the separate simulated mode, the alarm activates at 30°C and clears at 29°C. The demo also reports simulated temperature and light faults. All four native test groups, both firmware builds, and both flash verification steps passed.
+
+NETPIE displayed the alarm, fault states, and recovery. It marked stopped data as stale and recovered after the STM32 resumed. During a hotspot outage, the local simulated alarm continued. Fresh cloud updates resumed after the hotspot returned.
+
+Real sensor checks stopped after the reference tests passed but usable module responses remained unconfirmed. The D7/PA8 alarm control output is implemented and uploaded. Debugger register reads confirmed its unloaded LOW/HIGH/LOW states matched the onboard alarm LED. The operator reports that the buzzer works when connected directly to D7. Current draw and voltage under load remain unmeasured. This is an experimental operating result, not confirmation of electrical suitability. The direct connection remains electrically unverified. Raw-data mode uses the requested light threshold, not a Celsius threshold. The current changes are local and uncommitted. The previous implementation was pushed as `ebb6e9c` on 18 November 2026.
+
+Use the [current demo and progress guide](docs/alarm-demo.md) for the demonstration sequence, evidence, and submission text.
 
 ## Goal and current status
 
 Build a simple Embedded System Lab final project that meets the course requirements with as few failure points as practical. Advanced features solely for extra marks are outside the agreed scope.
 
-The STM32 and ESP32 previously ran the verified serial-link firmware. The STM32 is now restored to the simulated connection-demo mode (`ROOM_GUARD_DEVICE_TEST=0`). In the serial-link test, the STM32 sends simulated readings. The STM32 sends clearly labelled simulated readings through USART1 on PA9/D8 every two seconds and mirrors them to its USB debug port. The ESP32 receives on GPIO18 and uploads new readings to NETPIE. Both uploads passed flash verification; the running STM32 produced valid frames and the ESP32 returned three HTTP 200 responses. The dashboard showed 25°C, relative light 500, and a current source sequence during that test. Later local tests produced an operator-observed light response and buzzer sound. Temperature operation remains unconfirmed. See [today's progress submission](docs/progress-2026-11-18.md).
+The current mode sends actual ADC counts with version-3 messages every two seconds. Mode 0 sends simulated readings and fault flags. It mirrors those messages to the STM32 USB serial port. A stale reading is a saved reading that no longer receives fresh updates. The dashboard marks data stale after ten seconds.
 
-The earlier ESP32-only cloud milestone also passed live display, stale indication, reset recovery, and recovery after the user toggled the hotspot. See [cloud checks](docs/esp32-cloud.md) and [serial link setup](docs/stm32-esp32-link.md).
+The [18 November progress note](docs/progress-2026-11-18.md) records earlier results. The [cloud notes](docs/esp32-cloud.md) explain the initial setup. The [serial link guide](docs/stm32-esp32-link.md) describes the wiring and current message format.
 
 Build and check:
 
@@ -88,7 +106,7 @@ This is an educational prototype, not a validated fire alarm or safety system. S
 
 Also needed: breadboard, jumper wires, suitable power, and a reference thermometer for checking temperature readings. Do not use a phone weather reading as a reference for the sensor's local temperature.
 
-The supplied CubeMX setup configures USART2 at 115200 baud on PA2/PA3 for debug output. Application code adds USART1 TX on PA9; the ESP32 uses UART1 RX on GPIO18. The user confirmed this connection and shared ground. Sensor pins and power connections remain to be selected. Check the actual board/module documentation before wiring. Do not assume that a module can be driven directly from a GPIO pin or that an input tolerates its output voltage.
+The supplied CubeMX setup configures USART2 at 115200 baud on PA2/PA3 for debug output. Application code adds USART1 TX on PA9; the ESP32 uses UART1 RX on GPIO18. The user confirmed this connection and shared ground. The local sensor test assigns light to A0/PA0 and temperature to A1/PA1. Both modules use 3V3 and GND. Their reliable response still needs work. Check the actual board/module documentation before wiring. Do not assume that a module can be driven directly from a GPIO pin or that an input tolerates its output voltage.
 
 ## Build order and checks
 
@@ -113,24 +131,28 @@ These are explicit unknowns. They do not prevent documentation or software prepa
 
 ## Computer setup state
 
-- Official Arduino CLI 1.6.0 is installed locally under ignored `.tools/`; its published download checksum was verified.
-- Arduino ESP32 core 3.3.4 is installed in that local configuration. PubSubClient 2.8 was installed for the earlier MQTT version but is no longer used by the HTTPS sketch.
-- `sh tools/esp32.sh compile-check` compiles and links the ESP32 sketch using blank example configuration. The latest successful build used 1,061,239 bytes of program storage and 45,264 bytes of global RAM with blank configuration. The configured receiver uses 1,065,503 bytes and 45,296 bytes. These are build results, not runtime measurements.
-- The connected board exposes a QinHeng USB-UART bridge (USB 1a86:55d3) at `/dev/ttyACM0`. Use UART0 console settings; native USB CDC on boot is disabled. The user granted temporary access. A device query confirmed ESP32-S3 revision v0.2, 16 MB quad flash, and 8 MB PSRAM. It used a RAM-only query stub and reset the board; that identification query did not write application flash. The configured application has since been uploaded successfully.
-- The user approved the in-app browser. The NETPIE project, device, and basic dashboard exist. Simulated readings reach Device Shadow and the dashboard.
-- The clean ESP32 firmware was built and uploaded successfully; three consecutive HTTP 200 responses were observed. Temporary diagnostics were removed. See `docs/esp32-cloud.md` for the TLS fix and remaining acceptance checks.
-- Credentials appeared in an earlier browser tool result. The user explicitly chose to keep using them. Local credential configuration remains ignored by Git; do not display or commit it.
+The repository uses a local Arm GNU compiler and Arduino CLI under ignored `.tools/`. Arduino ESP32 core 3.3.4 builds the ESP32 receiver. Build output stays under ignored `.build/`.
 
-## Immediate next milestone
+The current configured ESP32 build uses 1,065,803 bytes of program storage and 45,296 bytes of global RAM. These are build measurements. The STM32 build retains three unused-parameter warnings in the ST flash driver.
 
-The user's priority is a minimal STM32 USB UART demonstration for today's progress submission. The ESP32 and cloud are outside this device test. Follow the [breadboard and terminal guide](docs/light-device-test.md).
+Both boards were detected and programmed on 7 December. USB port names and access permissions can change after reconnection. Identify the board before uploading. The ESP32 currently exposes an Espressif USB JTAG serial interface.
 
-The local test firmware reads light on A0/PA0 and temperature on A1/PA1 and prints raw values every half-second. `ROOM_GUARD_DEVICE_TEST=1` selects it. The latest requested build and upload restored `ROOM_GUARD_DEVICE_TEST=0` for the simulated STM32–ESP32–NETPIE demonstration. ST-LINK flash verification passed. The build, flash verification, and terminal viewer passed. The operator later reported a sustained covered light reading around 30–40 and audible buzzer sound in a separate power test. Temperature produced only brief spikes around 30–50 and remains unresolved. Automatic buzzer switching remains unimplemented.
+Local credentials stay in ignored `secrets.h`. Do not display or commit that file. The NETPIE project and dashboard already exist.
 
-The user has a breadboard and jumper wires. Both sensor modules can share its 3V3 and GND rails. A separate buzzer power test produced sound, as reported by the operator. Automatic buzzer switching needs a suitable driver. Do not claim that raw ADC output proves sensor operation.
+## Next hardware milestone
 
-Run `python3 tools/uart_monitor.py` to show current test readings. The local sensor mode sends no cloud frames. The current installed connection-demo mode instead sends the simulated UART frames.
+The user resumed sensor response work. The first raw readings remained near zero. Physical wiring confirmation is pending. The earlier light response was inconsistent across sessions. The temperature response remains unresolved.
 
-The initial documentation was committed locally as `80f0849` (`chore: init`). Current implementation changes are uncommitted. No push has been performed.
+The user has the three modules, a breadboard, and jumper wires. No transistor, driver module, or driver resistors are available. Obtain and identify a suitable buzzer driver before adding automatic buzzer control. The earlier manual sound test does not establish software control.
 
-Progress submission: [18 November 2026](docs/progress-2026-11-18.md). It includes the verified STM32–ESP32 UART connection and NETPIE test, separate sensor observations, and unresolved temperature work. Hardware investigation stopped for the day at the user's request.
+The current installed mode is `ROOM_GUARD_DEVICE_TEST=2`. To view raw bridge messages, run:
+
+```sh
+python3 tools/uart_monitor.py --bridge
+```
+
+`ROOM_GUARD_DEVICE_TEST=0` selects the simulated alarm demo. `ROOM_GUARD_DEVICE_TEST=1` selects local ADC diagnostics. Omit `--bridge` from the viewer in mode 1. Rebuild and upload after changing the mode. That mode sends no messages to the ESP32. Follow the [sensor guide](docs/light-device-test.md) when the physical tests resume.
+
+## Fast UART readings
+
+Mode 2 prints local sensor readings every 100 ms. NETPIE bridge messages retain their two-second interval. Run `python3 tools/uart_monitor.py` for raw counts and estimated millivolts. Use `--bridge` for the slower bridge frames. A runtime capture confirmed 100 ms intervals. The current mode runs the local light alarm from the 100 ms samples.

@@ -9,7 +9,8 @@ typedef struct {
   uint32_t sequence, uptime_ms;
   int16_t temperature_centi_c;
   uint16_t light_raw;
-  uint8_t alarm, simulated;
+  uint8_t alarm, simulated, faults, raw_temperature;
+  uint16_t temperature_raw;
 } BridgeReading;
 
 // Decimal fields only: no whitespace, signs on unsigned values, or overflow.
@@ -39,10 +40,12 @@ static inline bool bridgeLiteral(const char **cursor, const char *literal)
 // Input excludes newline. Commit the output only after every field is valid.
 static inline bool parseBridgeFrame(const char *p, BridgeReading *out)
 {
-  BridgeReading r;
-  uint32_t value;
+  BridgeReading r = {0};
+  uint32_t value, version;
   bool negative;
-  if (!p || !out || !bridgeLiteral(&p, "V=1,SEQ=") ||
+  if (!p || !out || !bridgeLiteral(&p, "V=") ||
+      !bridgeUnsigned(&p, 3U, &version) || version < 1U ||
+      !bridgeLiteral(&p, ",SEQ=") ||
       !bridgeUnsigned(&p, UINT32_MAX, &r.sequence) ||
       !bridgeLiteral(&p, ",MS=") ||
       !bridgeUnsigned(&p, UINT32_MAX, &r.uptime_ms) ||
@@ -55,8 +58,19 @@ static inline bool parseBridgeFrame(const char *p, BridgeReading *out)
   r.light_raw = (uint16_t)value;
   if (!bridgeLiteral(&p, ",ALARM=") || !bridgeUnsigned(&p, 1U, &value)) return false;
   r.alarm = (uint8_t)value;
-  if (!bridgeLiteral(&p, ",SIM=") || !bridgeUnsigned(&p, 1U, &value) || *p) return false;
+  if (!bridgeLiteral(&p, ",SIM=") || !bridgeUnsigned(&p, 1U, &value)) return false;
   r.simulated = (uint8_t)value;
+  if (version >= 2U) {
+    if (!bridgeLiteral(&p, ",FAULT=") || !bridgeUnsigned(&p, 3U, &value)) return false;
+    r.faults = (uint8_t)value;
+  }
+  if (version == 3U) {
+    if (!bridgeLiteral(&p, ",TEMP_RAW=") || !bridgeUnsigned(&p, 4095U, &value) ||
+        r.simulated) return false;
+    r.temperature_raw = (uint16_t)value;
+    r.raw_temperature = 1U;
+  }
+  if (*p) return false;
   *out = r;
   return true;
 }

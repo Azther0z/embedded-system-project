@@ -1,5 +1,9 @@
 # STM32 to ESP32 serial link
 
+Current update: mode 2 sends version-3 raw ADC messages with `SIM=0` and a trailing `TEMP_RAW=0..4095`. The ESP32 accepts versions 1–3. Raw-only messages cannot activate the alarm. Their cloud Celsius value is null, and the dashboard displays counts and approximate volts. Both firmwares were uploaded and live raw data was observed on NETPIE. See [current mode and limits](alarm-demo.md#current-mode-real-adc-pipeline).
+
+Update on 7 December 2026: the current STM32 fault demo sends version-2 frames. The ESP32 receiver accepts versions 1 and 2. Version 2 adds a required trailing `,FAULT=n` before the newline: bit 0 means invalid temperature and bit 1 means invalid light. Values 0–3 are accepted. Old version-1 messages imply no reported sensor faults. Invalid values become JSON `null` with explicit `temperature_fault` and `light_fault` flags. The current demonstration injects faults in software, not through physical sensor disconnects. See [alarm and fault demo](alarm-demo.md). Earlier version-1 evidence follows.
+
 Status: the STM32 firmware now builds with the project-local Arm GNU compiler, uploads through ST-LINK, and passes flash verification. Three running debug frames were observed with sequences 5, 6, and 7 at 12, 14, and 16 seconds. The configured ESP32 receiver was uploaded directly with Espressif esptool; all four image hashes verified. Three HTTP 200 bridge uploads and current dashboard values (25°C, light 500) confirm the wired link forwards simulated STM32 readings to NETPIE.
 
 ## What to do first

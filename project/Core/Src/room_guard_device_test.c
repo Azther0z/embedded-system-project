@@ -1,7 +1,11 @@
 #include "room_guard_device_test.h"
 #include <stdio.h>
+#include "room_guard_filter.h"
 
 static uint32_t last_sample;
+static uint16_t latest_light, latest_temperature;
+static uint8_t latest_valid;
+static RoomGuard_EMA light_filter, temperature_filter;
 
 void RoomGuard_DeviceTest_Init(void)
 {
@@ -18,15 +22,19 @@ void RoomGuard_DeviceTest_Init(void)
    * Use the existing CMSIS register definitions; no new driver download.
    */
   ADC1->CR2 = 0;
-  ADC->CCR = (ADC->CCR & ~ADC_CCR_ADCPRE) | ADC_CCR_ADCPRE_0;
+  ADC->CCR = (ADC->CCR & ~ADC_CCR_ADCPRE) | ADC_CCR_ADCPRE_0 | ADC_CCR_TSVREFE;
   ADC1->CR1 = 0;
   ADC1->SQR1 = 0;
   ADC1->SQR2 = 0;
   ADC1->SQR3 = 0;
+  ADC1->SMPR1 = ADC_SMPR1_SMP17;
   ADC1->SMPR2 = ADC_SMPR2_SMP0 | ADC_SMPR2_SMP1;
   ADC1->CR2 = ADC_CR2_ADON;
   HAL_Delay(1);
-  last_sample = HAL_GetTick() - 500U;
+  latest_valid = 0U;
+  light_filter = (RoomGuard_EMA){0};
+  temperature_filter = (RoomGuard_EMA){0};
+  last_sample = HAL_GetTick() - 100U;
 }
 
 static HAL_StatusTypeDef read_channel(uint32_t channel, unsigned int *raw)
@@ -42,20 +50,47 @@ static HAL_StatusTypeDef read_channel(uint32_t channel, unsigned int *raw)
   return HAL_OK;
 }
 
+HAL_StatusTypeDef RoomGuard_ReadRaw(uint16_t *light, uint16_t *temperature)
+{
+  unsigned int l, t;
+  if (read_channel(0U, &l) != HAL_OK || read_channel(1U, &t) != HAL_OK)
+    return HAL_TIMEOUT;
+  *light = (uint16_t)l;
+  *temperature = (uint16_t)t;
+  return HAL_OK;
+}
+
+HAL_StatusTypeDef RoomGuard_GetLatestFiltered(uint16_t *light, uint16_t *temperature)
+{
+  if (!latest_valid) return HAL_ERROR;
+  *light = latest_light;
+  *temperature = latest_temperature;
+  return HAL_OK;
+}
+
 void RoomGuard_DeviceTest_Tick(UART_HandleTypeDef *console)
 {
   uint32_t now = HAL_GetTick();
-  if ((uint32_t)(now - last_sample) < 500U) return;
+  if ((uint32_t)(now - last_sample) < 100U) return;
   last_sample = now;
-  unsigned int light, temperature;
-  if (read_channel(0U, &light) != HAL_OK || read_channel(1U, &temperature) != HAL_OK) {
+  unsigned int light, temperature, reference;
+  if (read_channel(0U, &light) != HAL_OK || read_channel(1U, &temperature) != HAL_OK ||
+      read_channel(17U, &reference) != HAL_OK) {
+    latest_valid = 0U;
     static const uint8_t error[] = "SENSOR_ADC_ERROR\r\n";
     HAL_UART_Transmit(console, error, sizeof(error) - 1U, 20U);
     return;
   }
-  char line[80];
-  int length = snprintf(line, sizeof(line), "LIGHT_RAW=%u,TEMP_RAW=%u,MS=%lu\r\n",
-                        light, temperature, (unsigned long)now);
+  latest_light = RoomGuard_EMAUpdate(&light_filter, (uint16_t)light);
+  latest_temperature = RoomGuard_EMAUpdate(&temperature_filter, (uint16_t)temperature);
+  latest_valid = 1U;
+  char line[192];
+  int length = snprintf(line, sizeof(line), "LIGHT_RAW=%u,TEMP_RAW=%u,LIGHT_EMA10=%u,TEMP_EMA10=%u,LIGHT_MV_EST=%lu,TEMP_MV_EST=%lu,VREF_RAW=%u,MS=%lu\r\n",
+                        light, temperature, (unsigned int)latest_light,
+                        (unsigned int)latest_temperature,
+                        (unsigned long)((light * 3300UL + 2047UL) / 4095UL),
+                        (unsigned long)((temperature * 3300UL + 2047UL) / 4095UL),
+                        reference, (unsigned long)now);
   if (length > 0 && (size_t)length < sizeof(line))
     HAL_UART_Transmit(console, (const uint8_t *)line, (uint16_t)length, 20U);
 }
