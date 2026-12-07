@@ -1,0 +1,10 @@
+version: 1
+name: Room Guard NETPIE Shadow
+slug: netpie-shadow
+origin: api.netpie.io
+protocol: http
+interceptRequests: true
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

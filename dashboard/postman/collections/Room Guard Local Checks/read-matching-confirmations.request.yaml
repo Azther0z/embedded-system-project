@@ -1,0 +1,17 @@
+$kind: http-request
+name: Read matching confirmations
+order: 7000
+url: '{{baseUrl}}/netpie/shadow'
+method: GET
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Read matching confirmations", () => {
+        pm.response.to.have.status(200);
+        const { data } = pm.response.json();
+        pm.expect(data.light_threshold_applied).to.equal(750);
+        pm.expect(data.temperature_threshold_applied).to.equal(1200);
+        pm.expect(data.threshold_command_applied).to.equal(Number(pm.collectionVariables.get("thresholdId")));
+        pm.expect(data.buzzer_command_applied).to.equal(Number(pm.collectionVariables.get("buzzerId")));
+      });

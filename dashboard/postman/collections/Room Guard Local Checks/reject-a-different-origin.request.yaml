@@ -1,0 +1,18 @@
+$kind: http-request
+name: Reject a different origin
+order: 2000
+url: '{{baseUrl}}/netpie/command'
+method: POST
+headers:
+  Origin: 'http://localhost:4182'
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"kind":"buzzer","boot":"0000002a"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Reject a different origin", () => {
+        pm.response.to.have.status(403);
+      });

@@ -1,0 +1,18 @@
+$kind: http-request
+name: Reject an old boot
+order: 4000
+url: '{{baseUrl}}/netpie/command'
+method: POST
+headers:
+  Origin: '{{baseUrl}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"kind":"threshold","lightThreshold":750,"temperatureThreshold":1200,"boot":"00000029"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Reject an old boot", () => {
+        pm.response.to.have.status(409);
+      });

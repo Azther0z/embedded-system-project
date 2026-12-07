@@ -1,0 +1,19 @@
+$kind: http-request
+name: Request a threshold
+order: 5000
+url: '{{baseUrl}}/netpie/command'
+method: POST
+headers:
+  Origin: '{{baseUrl}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"kind":"threshold","lightThreshold":750,"temperatureThreshold":1200,"boot":"0000002a"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Request a threshold", () => {
+        pm.response.to.have.status(202);
+        pm.collectionVariables.set("thresholdId", pm.response.json().id);
+      });

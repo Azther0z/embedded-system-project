@@ -1,0 +1,7 @@
+simulation: Room Guard NETPIE
+routing: path
+mocks:
+  - name: NETPIE Shadow
+    routeKey: netpie
+    origin: [api.netpie.io]
+    path: ../mocks/netpie

@@ -1,0 +1,19 @@
+$kind: http-request
+name: Request a buzzer pulse
+order: 6000
+url: '{{baseUrl}}/netpie/command'
+method: POST
+headers:
+  Origin: '{{baseUrl}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"kind":"buzzer","boot":"0000002a"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Request a buzzer pulse", () => {
+        pm.response.to.have.status(202);
+        pm.collectionVariables.set("buzzerId", pm.response.json().id);
+      });

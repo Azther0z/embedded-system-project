@@ -1,0 +1,23 @@
+purpose:
+  stands_in_for: Room Guard's NETPIE Device Shadow and simulated STM32 acknowledgments
+  unblocks: Running the dashboard's write and confirmation flows without hardware effects
+assumptions:
+  - id: merge-and-confirm-command
+    status: supported
+    claim: The dashboard merges one boot-scoped command field and reads the matching confirmation from a later Shadow GET.
+    reason: The official Device API defines the Shadow GET and merge PUT. The Room Guard firmware guide defines the command and acknowledgment fields. The local stand-in models those two contracts.
+    verification: The seven original assertions passed against the Next.js server and stand-in for the shared-threshold implementation. The split-threshold run below extends that coverage.
+    source: "https://docs.netpie.io/en/device-api.html; docs/cloud-control.md"
+    updated_at: "2026-12-07"
+  - id: split-threshold-pair
+    status: supported
+    claim: The app sends both count limits in a single boot-scoped write and checks both values and the command ID in telemetry.
+    reason: The V6 command parser requires LIGHT and TEMP in the same request, and both applied limits appear in the V6 Shadow.
+    verification: All eight simulated Postman assertions passed, including an unequal paired write, a missing second value, an out-of-range second value, and both matching read-back values. No physical command was sent.
+    source: "docs/cloud-control.md; esp32/room_guard_cloud/control.h"
+    updated_at: "2026-12-07"
+fingerprints:
+  id: room-guard-netpie
+  date: "2026-12-07"
+  commit: 9578f93
+  cli: "1.76.0"

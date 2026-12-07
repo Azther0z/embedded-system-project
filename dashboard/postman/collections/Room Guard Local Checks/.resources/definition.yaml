@@ -1,0 +1,4 @@
+$kind: collection
+description: Exercises Room Guard against the local NETPIE simulation only.
+variables:
+  baseUrl: http://127.0.0.1:4182

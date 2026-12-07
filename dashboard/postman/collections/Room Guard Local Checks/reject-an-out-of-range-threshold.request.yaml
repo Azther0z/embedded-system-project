@@ -1,0 +1,18 @@
+$kind: http-request
+name: Reject an out-of-range threshold
+order: 3000
+url: '{{baseUrl}}/netpie/command'
+method: POST
+headers:
+  Origin: '{{baseUrl}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"kind":"threshold","lightThreshold":750,"temperatureThreshold":4096,"boot":"0000002a"}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Reject an out-of-range threshold", () => {
+        pm.response.to.have.status(400);
+      });
