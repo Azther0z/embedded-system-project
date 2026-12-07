@@ -53,7 +53,7 @@
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-/* Mode 0 simulates inputs; mode 2 reads ADC inputs and alarms when light raw exceeds 500. */
+/* Mode 0 simulates inputs; mode 2 reads ADC inputs and alarms when either EMA input is at least 500. */
 static RoomGuardAlarm alarm_state;
 #if ROOM_GUARD_DEVICE_TEST != 2
 static const int16_t demo_temperatures[] = {2500, 3100, 3100, 2950, 2800, 2500, 2500, 2500};
@@ -132,7 +132,7 @@ int main(void)
     RoomGuard_DeviceTest_Tick(&huart2);
     uint16_t latest_light, latest_temperature;
     if (RoomGuard_GetLatestFiltered(&latest_light, &latest_temperature) == HAL_OK) {
-      alarm_state.active = RoomGuard_LightAlarmActive(latest_light);
+      alarm_state.active = RoomGuard_InputAlarmActive(latest_light, latest_temperature);
       HAL_GPIO_WritePin(ALARM_OUTPUT_PORT, ALARM_OUTPUT_PIN,
                         alarm_state.active ? GPIO_PIN_SET : GPIO_PIN_RESET);
       HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
@@ -155,7 +155,7 @@ int main(void)
       reading.simulated = 0U;
       reading.temperature_centi_c = 0; /* Not a temperature; receiver publishes null. */
       reading.faults = 0U;
-      reading.alarm = alarm_state.active ? 1U : 0U; /* Light rule, not Celsius. */
+      reading.alarm = alarm_state.active ? 1U : 0U; /* Either EMA input >= 500 counts, not Celsius. */
 #else
       /* Five samples per stage: ten seconds each, eighty seconds per cycle. */
       reading.temperature_centi_c = demo_temperatures[(reading.sequence / 5U) % 8U];

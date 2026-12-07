@@ -4,9 +4,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Temperatures are hundredths of a degree Celsius. */
-#define ROOM_GUARD_LIGHT_THRESHOLD_RAW 500U
-bool RoomGuard_LightAlarmActive(uint16_t light_raw);
+/* Rounded EMA ADC counts; either input at the threshold activates alarm. */
+#define ROOM_GUARD_INPUT_THRESHOLD 500U
+bool RoomGuard_InputAlarmActive(uint16_t light, uint16_t temperature);
+
+/* Simulated-mode temperatures are hundredths of a degree Celsius. */
 
 #define ROOM_GUARD_ALARM_ON_CENTI 3000
 #define ROOM_GUARD_ALARM_OFF_CENTI 2900

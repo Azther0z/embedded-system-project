@@ -1,3 +1,7 @@
+## Current alarm rule
+
+The buzzer and LD2 turn on when EMA-smoothed light **or** temperature input is at least 500 ADC counts. They turn off when both inputs are below 500. This is a count threshold, not a temperature in degrees. It replaces the earlier light-only >500 rule in the historical notes below. Sensor sampling remains 10 Hz and cloud forwarding targets 1 Hz.
+
 ## Cloud cadence trial
 
 STM32 forwarding and ESP32 upload attempts now target 1000 ms (1 Hz). Sensor sampling and EMA remain 100 ms (10 Hz). Successful upload scheduling runs from request start; slow HTTPS requests limit the actual rate and only the latest sample is sent. Failures retain the 15-second retry delay. Device receipt timestamps now include milliseconds. This is a target rate, not a guarantee of dashboard refresh speed. NETPIE publishes a free monthly quota of 500,000 shadow operations and 800,000 API calls: https://docs.netpie.io/quota-netpie.html . Continuous 1 Hz shadow writes would exceed that monthly free quota.

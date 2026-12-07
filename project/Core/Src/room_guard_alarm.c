@@ -11,7 +11,8 @@ void RoomGuard_AlarmUpdate(RoomGuardAlarm *state, bool temperature_valid,
     state->active = false;
 }
 
-bool RoomGuard_LightAlarmActive(uint16_t light_raw)
+bool RoomGuard_InputAlarmActive(uint16_t light, uint16_t temperature)
 {
-  return light_raw > ROOM_GUARD_LIGHT_THRESHOLD_RAW;
+  return light >= ROOM_GUARD_INPUT_THRESHOLD ||
+         temperature >= ROOM_GUARD_INPUT_THRESHOLD;
 }

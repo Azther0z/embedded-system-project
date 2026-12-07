@@ -4,11 +4,15 @@
 
 int main(void)
 {
-  assert(!RoomGuard_LightAlarmActive(0));
-  assert(!RoomGuard_LightAlarmActive(499));
-  assert(!RoomGuard_LightAlarmActive(500));
-  assert(RoomGuard_LightAlarmActive(501));
-  assert(RoomGuard_LightAlarmActive(4095));
+  assert(!RoomGuard_InputAlarmActive(0, 0));
+  assert(!RoomGuard_InputAlarmActive(499, 499));
+  assert(RoomGuard_InputAlarmActive(500, 0));
+  assert(RoomGuard_InputAlarmActive(0, 500));
+  assert(RoomGuard_InputAlarmActive(500, 499));
+  assert(RoomGuard_InputAlarmActive(499, 500));
+  assert(RoomGuard_InputAlarmActive(500, 500));
+  assert(RoomGuard_InputAlarmActive(4095, 0));
+  assert(RoomGuard_InputAlarmActive(0, 4095));
   RoomGuardAlarm state = {0};
   RoomGuard_AlarmUpdate(&state, false, 0);
   assert(!state.active && state.temperature_fault);
