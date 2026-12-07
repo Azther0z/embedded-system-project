@@ -5,9 +5,10 @@
 #include <stdint.h>
 
 /* Rounded EMA ADC counts; either input at the threshold activates alarm. */
-#define ROOM_GUARD_INPUT_THRESHOLD 500U
+#define ROOM_GUARD_LIGHT_THRESHOLD_DEFAULT 500U
+#define ROOM_GUARD_TEMPERATURE_THRESHOLD_DEFAULT 500U
 bool RoomGuard_InputAlarmActive(uint16_t light, uint16_t temperature);
-bool RoomGuard_InputAlarmAt(uint16_t light, uint16_t temperature, uint16_t threshold);
+bool RoomGuard_InputAlarmAt(uint16_t light, uint16_t temperature, uint16_t light_threshold, uint16_t temperature_threshold);
 
 typedef struct {
   uint32_t command_id, started_ms;

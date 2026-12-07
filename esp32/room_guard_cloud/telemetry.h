@@ -39,15 +39,18 @@ static inline size_t formatBridgeTelemetry(char *out, size_t capacity,
   if (!reading || reading->light_raw > 4095U || reading->alarm > 1U ||
       reading->simulated > 1U || reading->faults > 3U ||
       reading->raw_temperature > 1U || reading->temperature_raw > 4095U ||
-      (reading->raw_temperature && reading->simulated) || reading->threshold > 4095U ||
-      (reading->threshold && !reading->raw_temperature) || reading->buzzer_test > 1U ||
+      (reading->raw_temperature && reading->simulated) || reading->light_threshold > 4095U || reading->temperature_threshold > 4095U ||
+      (!!reading->light_threshold != !!reading->temperature_threshold) ||
+      (reading->light_threshold && !reading->raw_temperature) || reading->buzzer_test > 1U ||
       reading->buzzer_supported > 1U || !sampleUnixMs) return 0U;
-  char temperature[8], light[6], raw[6], threshold[6], command[12];
-  if (reading->threshold) {
-    snprintf(threshold, sizeof(threshold), "%u", (unsigned int)reading->threshold);
+  char temperature[8], light[6], raw[6], light_limit[6], temperature_limit[6], command[12];
+  if (reading->split_thresholds_supported && reading->light_threshold) {
+    snprintf(light_limit, sizeof(light_limit), "%u", (unsigned int)reading->light_threshold);
+    snprintf(temperature_limit, sizeof(temperature_limit), "%u", (unsigned int)reading->temperature_threshold);
     snprintf(command, sizeof(command), "%" PRIu32, reading->command_id);
   } else {
-    snprintf(threshold, sizeof(threshold), "null");
+    snprintf(light_limit, sizeof(light_limit), "null");
+    snprintf(temperature_limit, sizeof(temperature_limit), "null");
     snprintf(command, sizeof(command), "null");
   }
   if (reading->raw_temperature && !(reading->faults & 1U))
@@ -61,13 +64,14 @@ static inline size_t formatBridgeTelemetry(char *out, size_t capacity,
       "{\"data\":{\"temperature_centi_c\":%s,\"light_raw\":%s,"
       "\"alarm\":%s,\"simulated\":%s,\"boot_id\":\"%08" PRIx32
       "\",\"sequence\":%" PRIu32 ",\"source_uptime_ms\":%" PRIu32
-      ",\"sample_unix_ms\":%" PRIu64 ",\"temperature_fault\":%s,\"light_fault\":%s,\"temperature_mode\":\"%s\",\"temperature_raw\":%s,\"threshold_applied\":%s,\"threshold_command_applied\":%s,\"buzzer_supported\":%s,\"buzzer_command_applied\":%" PRIu32 ",\"buzzer_test_active\":%s}}",
+      ",\"sample_unix_ms\":%" PRIu64 ",\"temperature_fault\":%s,\"light_fault\":%s,\"temperature_mode\":\"%s\",\"temperature_raw\":%s,\"threshold_applied\":null,\"light_threshold_applied\":%s,\"temperature_threshold_applied\":%s,\"threshold_command_applied\":%s,\"split_thresholds_supported\":%s,\"buzzer_supported\":%s,\"buzzer_command_applied\":%" PRIu32 ",\"buzzer_test_active\":%s}}",
       temperature, light,
       reading->alarm ? "true" : "false", reading->simulated ? "true" : "false",
       bootId, reading->sequence, reading->uptime_ms, sampleUnixMs,
       (reading->faults & 1U) ? "true" : "false",
       (reading->faults & 2U) ? "true" : "false",
-      reading->raw_temperature ? "raw" : "celsius", raw, threshold, command,
+      reading->raw_temperature ? "raw" : "celsius", raw, light_limit, temperature_limit, command,
+      reading->split_thresholds_supported ? "true" : "false",
       reading->buzzer_supported ? "true" : "false", reading->buzzer_command_id,
       reading->buzzer_test ? "true" : "false");
   if (length < 0 || (size_t)length >= capacity) { out[0] = '\0'; return 0U; }

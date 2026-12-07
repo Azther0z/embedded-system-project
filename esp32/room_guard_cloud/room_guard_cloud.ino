@@ -110,7 +110,7 @@ static void pollControlCommands()
       cJSON *data = cJSON_GetObjectItemCaseSensitive(root, "data");
       validResponse = cJSON_IsObject(data);
       ReceivedSample current;
-      if (xQueuePeek(samples, &current, 0) == pdTRUE && current.reading.threshold &&
+      if (xQueuePeek(samples, &current, 0) == pdTRUE && current.reading.light_threshold &&
           (uint32_t)(millis() - current.receivedMs) < SOURCE_STALE_MS) {
         const char *fields[] = {"threshold_request", "buzzer_request"};
         for (unsigned int i = 0; i < 2; ++i) {
@@ -119,11 +119,13 @@ static void pollControlCommands()
           if (!cJSON_IsString(item) || !parseControlCommand(item->valuestring, &command) ||
               command.buzz != (i == 1U) ||
               !controlCommandCurrent(&command, bootId, (uint32_t)time(NULL)) ||
-              (command.buzz && !current.reading.buzzer_supported)) continue;
+              (command.buzz && !current.reading.buzzer_supported) ||
+              (!command.buzz && !current.reading.split_thresholds_supported)) continue;
           uint32_t applied = command.buzz ? current.reading.buzzer_command_id :
                                            current.reading.command_id;
           if (applied == command.id &&
-              (command.buzz || current.reading.threshold == command.threshold))
+              (command.buzz || (current.reading.light_threshold == command.light_threshold &&
+                                current.reading.temperature_threshold == command.temperature_threshold)))
             completedCommands[i] = command.id;
           if (completedCommands[i] == command.id) continue;
           /* The STM32 also rejects repeated buzzer IDs: a retry cannot extend a pulse.

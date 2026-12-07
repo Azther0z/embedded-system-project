@@ -1,6 +1,6 @@
 # STM32 to ESP32 serial link
 
-Current cloud-control update: the user added ESP32 IO17 → STM32 D2/PA10. USART1 now receives threshold and one-second buzzer commands. V5 raw telemetry reports both command IDs, the applied threshold, and the buzzer test state. Sensor sampling remains 10 Hz; telemetry targets 1 Hz. See the [cloud control guide](cloud-control.md) for the current wiring and verified behavior. The earlier one-way setup below is historical.
+Current cloud-control update: the user added ESP32 IO17 → STM32 D2/PA10. USART1 now receives threshold and one-second buzzer commands. V6 raw telemetry reports both command IDs, separate light and temperature input limits, and the buzzer test state. Sensor sampling remains 10 Hz; telemetry targets 1 Hz. See the [cloud control guide](cloud-control.md) for the current wiring and verified behavior. The earlier one-way setup below is historical.
 
 Current update: mode 2 sends version-3 raw ADC messages with `SIM=0` and a trailing `TEMP_RAW=0..4095`. The ESP32 accepts versions 1–3. Raw-only messages cannot activate the alarm. Their cloud Celsius value is null, and the dashboard displays counts and approximate volts. Both firmwares were uploaded and live raw data was observed on NETPIE. See [current mode and limits](alarm-demo.md#current-mode-real-adc-pipeline).
 

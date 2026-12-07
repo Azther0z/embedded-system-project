@@ -11,10 +11,11 @@ typedef struct {
   uint16_t light_raw;
   uint8_t alarm, simulated, faults, raw_temperature;
   uint16_t temperature_raw;
-  uint16_t threshold;
+  uint16_t light_threshold;
   uint32_t command_id;
   uint32_t buzzer_command_id;
-  uint8_t buzzer_test, buzzer_supported;
+  uint8_t buzzer_test, buzzer_supported, split_thresholds_supported;
+  uint16_t temperature_threshold;
 } BridgeReading;
 
 // Decimal fields only: no whitespace, signs on unsigned values, or overflow.
@@ -48,7 +49,7 @@ static inline bool parseBridgeFrame(const char *p, BridgeReading *out)
   uint32_t value, version;
   bool negative;
   if (!p || !out || !bridgeLiteral(&p, "V=") ||
-      !bridgeUnsigned(&p, 5U, &version) || version < 1U ||
+      !bridgeUnsigned(&p, 6U, &version) || version < 1U ||
       !bridgeLiteral(&p, ",SEQ=") ||
       !bridgeUnsigned(&p, UINT32_MAX, &r.sequence) ||
       !bridgeLiteral(&p, ",MS=") ||
@@ -74,14 +75,25 @@ static inline bool parseBridgeFrame(const char *p, BridgeReading *out)
     r.temperature_raw = (uint16_t)value;
     r.raw_temperature = 1U;
   }
-  if (version >= 4U) {
+  if (version >= 4U && version <= 5U) {
     if (!bridgeLiteral(&p, ",THRESHOLD=") || !bridgeUnsigned(&p, 4095U, &value) ||
         !value) return false;
-    r.threshold = (uint16_t)value;
+    r.light_threshold = r.temperature_threshold = (uint16_t)value;
     if (!bridgeLiteral(&p, ",CMD=") || !bridgeUnsigned(&p, UINT32_MAX, &r.command_id))
       return false;
   }
-  if (version == 5U) {
+  if (version == 6U) {
+    if (!bridgeLiteral(&p, ",LIGHT_LIMIT=") || !bridgeUnsigned(&p, 4095U, &value) ||
+        !value) return false;
+    r.light_threshold = (uint16_t)value;
+    if (!bridgeLiteral(&p, ",TEMP_LIMIT=") || !bridgeUnsigned(&p, 4095U, &value) ||
+        !value) return false;
+    r.temperature_threshold = (uint16_t)value;
+    if (!bridgeLiteral(&p, ",CMD=") || !bridgeUnsigned(&p, UINT32_MAX, &r.command_id))
+      return false;
+    r.split_thresholds_supported = 1U;
+  }
+  if (version >= 5U) {
     if (!bridgeLiteral(&p, ",BUZZ=") || !bridgeUnsigned(&p, UINT32_MAX, &r.buzzer_command_id) ||
         !bridgeLiteral(&p, ",TEST=") || !bridgeUnsigned(&p, 1U, &value)) return false;
     r.buzzer_test = (uint8_t)value;

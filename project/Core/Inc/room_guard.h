@@ -18,10 +18,11 @@ typedef struct
   uint16_t temperature_raw;
   uint8_t raw_temperature; /* 1: raw-only input, no valid Celsius value */
   uint8_t faults; /* bit 0: invalid temperature; bit 1: invalid light */
-  uint16_t threshold; /* Nonzero selects V5 raw-mode control confirmation. */
+  uint16_t light_threshold; /* Nonzero selects V6 raw-mode control confirmation. */
   uint32_t command_id; /* Last command applied by this STM32 boot; zero at reset. */
   uint32_t buzzer_command_id;
   uint8_t buzzer_test;
+  uint16_t temperature_threshold;
 } RoomGuardReading;
 
 /* Returns bytes excluding NUL, or zero for invalid input/insufficient space.

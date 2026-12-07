@@ -1,6 +1,6 @@
 # Current demo: real ADC data with cloud threshold control
 
-Current mode 2 activates the buzzer control output and LD2 when either EMA input reaches the applied threshold, initially 500 ADC counts. The NETPIE slider can change the threshold to 1–4095 counts; wait for **Confirmed by STM32**. The **Sound buzzer for 1 second** button runs a separate timed test without changing the threshold. The STM32 restores 500 on reset. See the [cloud control guide](cloud-control.md) for the current wiring and live checks. Sensor values remain uncalibrated. Earlier modes and results follow for reference.
+Current mode 2 activates the buzzer control output and LD2 when either EMA input reaches its own applied threshold. Both defaults are 500 ADC counts. NETPIE has separate **Light threshold** and **Temperature input threshold** fields, each from 1–4095 counts. Press **Apply both thresholds** and wait for **Confirmed by STM32**. The **Sound buzzer for 1 second** button runs a separate timed test. Reset restores both limits to 500. See the [cloud control guide](cloud-control.md) for current upload and validation status. Sensor values remain uncalibrated. Earlier modes and results follow for reference.
 
 
 This mode tests the software alarm, fault reporting, and UART messages. It uses simulated sensor inputs. The operator now reports that the external buzzer works through D7. Sensor checks remain deferred. The direct buzzer connection has no current measurement or electrical validation.

@@ -60,7 +60,7 @@ static RoomGuardBuzzerTest buzzer_test;
 static const int16_t demo_temperatures[] = {2500, 3100, 3100, 2950, 2800, 2500, 2500, 2500};
 static const uint8_t demo_faults[] = {0U, 0U, 1U, 0U, 0U, 2U, 1U, 0U};
 #endif
-static RoomGuardReading reading = {0U, 0U, 2500, 500U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
+static RoomGuardReading reading = {0U, 0U, 2500, 500U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
 static uint32_t last_telemetry_ms;
 static char telemetry_frame[ROOM_GUARD_FRAME_CAPACITY];
 
@@ -132,18 +132,20 @@ int main(void)
     /* Fast USB diagnostics are independent of cloud delivery. */
     RoomGuard_DeviceTest_Tick(&huart2);
     ControlCommand command;
-    if (!reading.threshold) reading.threshold = ROOM_GUARD_INPUT_THRESHOLD;
+    if (!reading.light_threshold) reading.light_threshold = ROOM_GUARD_LIGHT_THRESHOLD_DEFAULT;
+    if (!reading.temperature_threshold) reading.temperature_threshold = ROOM_GUARD_TEMPERATURE_THRESHOLD_DEFAULT;
     if (RoomGuard_UART_Command(&command)) {
       if (command.buzz) {
         (void)RoomGuard_BuzzerTestStart(&buzzer_test, command.id, HAL_GetTick());
       } else {
-        reading.threshold = (uint16_t)command.threshold;
+        reading.light_threshold = (uint16_t)command.light_threshold;
+        reading.temperature_threshold = (uint16_t)command.temperature_threshold;
         reading.command_id = command.id;
       }
     }
     uint16_t latest_light, latest_temperature;
     if (RoomGuard_GetLatestFiltered(&latest_light, &latest_temperature) == HAL_OK)
-      alarm_state.active = RoomGuard_InputAlarmAt(latest_light, latest_temperature, reading.threshold);
+      alarm_state.active = RoomGuard_InputAlarmAt(latest_light, latest_temperature, reading.light_threshold, reading.temperature_threshold);
     /* An ADC failure preserves the sensor alarm, but never extends a test pulse. */
     reading.alarm = RoomGuard_BuzzerOutput(alarm_state.active, &buzzer_test, HAL_GetTick()) ? 1U : 0U;
     reading.buzzer_test = buzzer_test.active ? 1U : 0U;

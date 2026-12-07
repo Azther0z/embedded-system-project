@@ -6,7 +6,7 @@
 
 int main(void)
 {
-  RoomGuardReading reading = {0U, 2000U, 2500, 500U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
+  RoomGuardReading reading = {0U, 2000U, 2500, 500U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
   char frame[ROOM_GUARD_FRAME_CAPACITY];
   const char expected[] =
       "V=2,SEQ=0,MS=2000,TEMP_CENTI=2500,LIGHT=500,ALARM=0,SIM=1,FAULT=0\n";

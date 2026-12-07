@@ -2,9 +2,9 @@
 
 Remote threshold control and a one-second buzzer button were implemented and tested on 7 December 2026. The user approved this extension to the earlier monitoring-only scope. It is optional for the recorded course requirements.
 
-Open the [Room Guard dashboard](https://portal.netpie.io/p/P636805670405/dash/DH516639617241). Move **Request alarm threshold · ADC counts**, then release it. Wait for **Confirmed by STM32** and check **Applied threshold**. The slider shows a requested value; it is not confirmation. A stale dashboard cannot confirm the board's current state.
+Open the [Room Guard dashboard](https://portal.netpie.io/p/P636805670405/dash/DH516639617241). Enter **Light threshold** and **Temperature input threshold**, then press **Apply both thresholds**. Wait for **Confirmed by STM32** and check both applied values. The fields are drafts; only the applied values confirm the board settings. Opening the page starts the draft fields at 500 without sending a command.
 
-The threshold applies to both rounded EMA sensor inputs. Either input at or above the threshold turns on D7 and LD2. Both inputs below it clear the alarm. The range is 1–4095 ADC counts, not °C or lux. The default is 500. An STM32 reset restores 500; the setting is not saved to flash. The simulation mode keeps its existing fixed Celsius rule and does not accept these controls.
+Each rounded EMA sensor input has its own limit. Light at or above the light limit, or temperature input at or above the temperature limit, turns on D7 and LD2. Both inputs below their respective limits clear the alarm. Each range is 1–4095 ADC counts, not °C or lux. Both defaults are 500. An STM32 reset restores both defaults; settings are not saved to flash. Simulation mode keeps its fixed Celsius rule and does not accept these controls.
 
 ## One-second buzzer button
 
@@ -42,55 +42,40 @@ Do not connect power pins between the boards. The user confirmed adding IO17 to 
 
 The ESP32 keeps the existing verified HTTPS connection. It reads its Shadow about two seconds after the previous successful poll finishes. Failed polls retry after 15 seconds. Uploads still target 1 Hz; HTTPS calls and polling reduce the actual rate. The separate UART reader keeps the latest sample during network waits. STM32 sensing and alarm decisions do not depend on either cloud operation.
 
-The dashboard's existing `room` datasource has Read Shadow and Write Shadow access. No new credential or broader permission was added. The slider has these settings:
+The dashboard's existing `room` datasource has Read Shadow and Write Shadow access. No new credential or broader permission was added. The static HTML widget in [netpie-threshold-inputs.html](netpie-threshold-inputs.html) supplies two number fields. It has no datasource references, so sample updates do not erase unfinished edits. The adjacent native button writes `threshold_request` on click. Its OnInitial action is empty.
 
-| Setting | Value |
-| --- | --- |
-| Caption | Request alarm threshold · ADC counts |
-| Minimum / maximum / step | 1 / 4095 / 1 |
-| Initial value | 500 |
-| OnStop action | Write Shadow on `room`, field `threshold_request` |
-| OnStart / OnSlide / OnInitial | Empty; no command is sent on page load |
-
-The OnStop value expression is:
-
-```js
-"SET=" + (Date.now() % 4294967295 || 1) + ",THRESHOLD=" + Math.round(value) + ",BOOT=" + Number("0x" + #["room"]["shadow"]["boot_id"]) + ",EXPIRES=" + (Math.floor(Date.now() / 1000) + 30)
-```
-
-The Disable Slider expression is:
-
-```js
-!#["room"]["shadow"]["threshold_applied"] || Date.now() < #["room"]["shadow"]["sample_unix_ms"] || Date.now() - #["room"]["shadow"]["sample_unix_ms"] > 10000
-```
-
-NETPIE reevaluates expressions through its datasource updates. The ESP32 independently checks source freshness before forwarding a command, even if a slider remains enabled while its data ages. The status widget has its own timer for stale data.
-
-The Shadow request is one string, for example:
+The button checks both fields with `reportValidity()`, checks `split_thresholds_supported`, and requires a sample less than 10 seconds old. It reads both field values and sends one paired request:
 
 ```text
-SET=123,THRESHOLD=1200,BOOT=456,EXPIRES=1800000030
+SET=123,LIGHT=1200,TEMP=1800,BOOT=456,EXPIRES=1800000030
 ```
+
+Both fields are required whole numbers from 1 to 4095. Both boards validate the complete command before applying either value. A missing or invalid second value rejects the whole command. The previous shared `THRESHOLD` command is rejected. To change one setting, keep the other setting's current applied value in its field.
+
+The status widget in [netpie-status-widget.html](netpie-status-widget.html) shows both applied limits and matching command confirmation. Its plot draws a teal light limit and an orange temperature limit. It has its own stale-data timer. The ESP32 independently checks source freshness before forwarding a command.
 
 `SET` is a nonzero 32-bit request ID. `BOOT` is the current ESP32 boot ID in decimal; the existing telemetry shows the same ID in hexadecimal. `EXPIRES` is a Unix timestamp in seconds. The ESP32 accepts an expiry strictly after its current time and at most 30 seconds ahead. Keep the dashboard computer clock correct. A matching ESP32 boot and a fresh STM32 sample with control support are also required.
 
-The ESP32 forwards the exact string with a newline over UART. Both boards use the portable parser in `esp32/room_guard_cloud/control.h`. The STM32 receives bytes through an interrupt and a bounded queue; its main loop applies valid commands. The STM32 has no real-time clock, so expiry and ESP32 boot checks belong to the ESP32. Invalid, incomplete, corrupt, and overlong command lines do not change the setting.
+The ESP32 forwards the exact string with a newline over UART. Both boards use the portable parser in `esp32/room_guard_cloud/control.h`. The STM32 receives bytes through an interrupt and a bounded queue; its main loop applies valid commands. The STM32 has no real-time clock, so expiry and ESP32 boot checks belong to the ESP32. Invalid, incomplete, corrupt, and overlong command lines do not change either setting.
 
-V4 telemetry adds `,THRESHOLD=n,CMD=id` to the raw V3 frame. Current V5 telemetry also adds `,BUZZ=id,TEST=0|1`. Both line buffers allow 191 bytes plus the terminator. The ESP32 still accepts V1–V4. V1–V3 have no threshold confirmation. V1–V4 do not support the buzzer button. Current V5 samples publish:
+Current V6 raw telemetry adds `,LIGHT_LIMIT=n,TEMP_LIMIT=n,CMD=id,BUZZ=id,TEST=0|1`. Both line buffers allow 191 bytes plus the terminator. The ESP32 still reads V1–V5 for monitoring. V4/V5 shared thresholds do not enable the new split controls. V5 still supports the buzzer button.
 
 | Shadow field | Meaning |
 | --- | --- |
-| `threshold_request` | Latest dashboard request; preserved by telemetry merges |
-| `threshold_applied` | Threshold reported by the STM32 |
-| `threshold_command_applied` | Threshold request ID reported by the STM32. It is 0 after STM32 reset. |
+| `threshold_request` | Latest paired request; preserved by telemetry merges |
+| `light_threshold_applied` | Light limit reported by V6 STM32 firmware |
+| `temperature_threshold_applied` | Temperature input limit reported by V6 STM32 firmware |
+| `split_thresholds_supported` | Whether the STM32 reports separate limits |
+| `threshold_applied` | Cleared to null; the shared field is retired |
+| `threshold_command_applied` | Paired request ID, or 0 after STM32 reset |
 | `buzzer_request` | Latest one-second test request |
-| `buzzer_command_applied` | Buzzer request ID reported by the STM32. It remains after the pulse ends. |
-| `buzzer_test_active` | Whether the test pulse was active at the sample time |
-| `buzzer_supported` | Whether the STM32 sends V5 control data |
+| `buzzer_command_applied` | Accepted buzzer request ID, retained after the pulse |
+| `buzzer_test_active` | Whether the pulse was active at sample time |
+| `buzzer_supported` | Whether V5 or V6 buzzer control is available |
 
 Retries stop after confirmation or expiry. The ESP32 remembers a completed request during its own boot and does not replay it after an STM32 reset. An ESP32 reset changes its boot ID, which invalidates saved requests. There is no command queue or persistent threshold storage.
 
-NETPIE's [Device API](https://docs.netpie.io/en/device-api.html) documents Shadow GET and merge PUT. Its [dashboard guide](https://docs.netpie.io/dashboard.html) documents Write Shadow and slider OnStop actions. Shadow responses are bounded to 3071 decoded bytes; a larger response is rejected. Keep unrelated large data out of this device Shadow. Continuous operation at these demo rates exceeds NETPIE's [free monthly quotas](https://docs.netpie.io/quota-netpie.html).
+NETPIE's [Device API](https://docs.netpie.io/en/device-api.html) documents Shadow GET and merge PUT. Its [dashboard guide](https://docs.netpie.io/dashboard.html) documents Write Shadow and button actions. Shadow responses are bounded to 3071 decoded bytes; a larger response is rejected. Keep unrelated large data out of this device Shadow. Continuous operation at these demo rates exceeds NETPIE's [free monthly quotas](https://docs.netpie.io/quota-netpie.html).
 
 ## Validation
 
@@ -102,9 +87,9 @@ python3 tools/stm32.py build
 sh tools/esp32.sh compile-check
 ```
 
-All six native test groups and both firmware builds passed. The configured ESP32 build also passed. Both boards were uploaded and flash verification passed. The STM32 retains three existing unused-parameter warnings in ST's flash driver.
+For the split controls, all six native test groups and both firmware builds passed. Tests include unequal limits, independent alarm boundaries, invalid paired commands, legacy command rejection, and V6 frame round trips. The configured ESP32 build also passed. Both split firmware uploads passed flash verification. The actual dashboard button applied light 1200 and temperature input 1800 with a matching STM32 command ID. A second button press changed light to 1300 while temperature stayed 1800. A cloud request with temperature 4096 changed neither value nor the applied command ID while fresh samples continued. After a dashboard reload, the saved button restored both limits to the previous runtime value of 1670; STM32 confirmation matched and the alarm was OFF. The STM32 retains three existing unused-parameter warnings in ST's flash driver.
 
-Live checks:
+Earlier shared-threshold and buzzer checks (before the split):
 
 | Check | Observed result |
 | --- | --- |

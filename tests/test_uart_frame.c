@@ -56,7 +56,7 @@ int main(void)
   assert(payload[0] == '\0');
   assert(formatBridgeTelemetry(payload, sizeof(payload), &r, 1, 0) == 0);
   // Exercise the actual STM32 sender format through the ESP32 line reader.
-  RoomGuardReading source = {23U, 45000U, -1250, 700U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
+  RoomGuardReading source = {23U, 45000U, -1250, 700U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
   char frame[ROOM_GUARD_FRAME_CAPACITY];
   assert(RoomGuard_Format(frame, sizeof(frame), &source));
   assert(feed(&reader, frame, &r));
@@ -123,22 +123,23 @@ int main(void)
   assert(r.alarm == 1);
   assert(formatBridgeTelemetry(payload, sizeof(payload), &r, 1, 1));
   assert(strstr(payload, "\"alarm\":true"));
-  source.threshold = 1200;
+  source.light_threshold = 1200;
+  source.temperature_threshold = 1800;
   source.command_id = UINT32_MAX;
   source.buzzer_command_id = UINT32_MAX;
   source.buzzer_test = 1;
   assert(RoomGuard_Format(frame, sizeof(frame), &source));
-  assert(strstr(frame, "V=5,SEQ=42"));
+  assert(strstr(frame, "V=6,SEQ=42"));
   assert(feed(&reader, frame, &r));
-  assert(r.threshold == 1200 && r.command_id == UINT32_MAX);
+  assert(r.light_threshold == 1200 && r.temperature_threshold == 1800 && r.split_thresholds_supported && r.command_id == UINT32_MAX);
   assert(r.buzzer_command_id == UINT32_MAX && r.buzzer_test && r.buzzer_supported);
   assert(formatBridgeTelemetry(payload, sizeof(payload), &r, 1, 1));
-  assert(strstr(payload, "\"threshold_applied\":1200"));
+  assert(strstr(payload, "\"light_threshold_applied\":1200"));
   assert(strstr(payload, "\"threshold_command_applied\":4294967295"));
   assert(strstr(payload, "\"buzzer_command_applied\":4294967295"));
   assert(strstr(payload, "\"buzzer_test_active\":true"));
   source.sequence = source.uptime_ms = UINT32_MAX;
-  source.light_raw = source.temperature_raw = source.threshold = 4095;
+  source.light_raw = source.temperature_raw = source.light_threshold = source.temperature_threshold = 4095;
   source.temperature_centi_c = INT16_MIN;
   assert(RoomGuard_Format(frame, sizeof(frame), &source));
   assert(feed(&reader, frame, &r));

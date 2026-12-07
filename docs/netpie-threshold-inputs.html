@@ -1,0 +1,8 @@
+<!-- Static widget: keep edits stable while the separate live status widget refreshes. -->
+<div style="background:#f5f8fb;color:#142d42;padding:14px 18px;font:14px Arial,sans-serif;border-radius:12px;line-height:1.4">
+<div style="display:flex;gap:18px;flex-wrap:wrap">
+<label for="room-light-limit" style="flex:1;min-width:180px;color:#087e8b;font-weight:bold">Light threshold<input id="room-light-limit" type="number" min="1" max="4095" step="1" required value="500" style="display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:8px;border:1px solid #087e8b;border-radius:4px;background:#fff;color:#142d42;font:18px monospace"></label>
+<label for="room-temperature-limit" style="flex:1;min-width:180px;color:#b76115;font-weight:bold">Temperature input threshold<input id="room-temperature-limit" type="number" min="1" max="4095" step="1" required value="500" style="display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:8px;border:1px solid #b76115;border-radius:4px;background:#fff;color:#142d42;font:18px monospace"></label>
+</div>
+<div style="font-size:12px;color:#526779;margin-top:8px">1–4095 ADC counts each. Enter both values, then press Apply both thresholds. Wait for STM32 confirmation.</div>
+</div>
