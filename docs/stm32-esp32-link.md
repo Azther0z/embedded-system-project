@@ -1,76 +1,82 @@
-# STM32 to ESP32 serial link
+# STM32–ESP32 UART link
 
-Current cloud-control update: the user added ESP32 IO17 → STM32 D2/PA10. USART1 now receives threshold and one-second buzzer commands. V6 raw telemetry reports both command IDs, separate light and temperature input limits, and the buzzer test state. Sensor sampling remains 10 Hz; telemetry targets 1 Hz. See the [cloud control guide](cloud-control.md) for the current wiring and verified behavior. The earlier one-way setup below is historical.
+The current link is bidirectional: STM32 telemetry travels from PA9 to ESP32 IO18, while commands return from IO17 to PA10. The default STM32 mode emits V6 real-input telemetry. Earlier one-way V1 examples describe previous milestones.
 
-Current update: mode 2 sends version-3 raw ADC messages with `SIM=0` and a trailing `TEMP_RAW=0..4095`. The ESP32 accepts versions 1–3. Raw-only messages cannot activate the alarm. Their cloud Celsius value is null, and the dashboard displays counts and approximate volts. Both firmwares were uploaded and live raw data was observed on NETPIE. See [current mode and limits](alarm-demo.md#current-mode-real-adc-pipeline).
+## Wiring
 
-Update on 7 December 2026: the current STM32 fault demo sends version-2 frames. The ESP32 receiver accepts versions 1 and 2. Version 2 adds a required trailing `,FAULT=n` before the newline: bit 0 means invalid temperature and bit 1 means invalid light. Values 0–3 are accepted. Old version-1 messages imply no reported sensor faults. Invalid values become JSON `null` with explicit `temperature_fault` and `light_fault` flags. The current demonstration injects faults in software, not through physical sensor disconnects. See [alarm and fault demo](alarm-demo.md). Earlier version-1 evidence follows.
+Disconnect both USB supplies before changing wiring. Power each board through its own USB cable.
 
-Status: the STM32 firmware now builds with the project-local Arm GNU compiler, uploads through ST-LINK, and passes flash verification. Three running debug frames were observed with sequences 5, 6, and 7 at 12, 14, and 16 seconds. The configured ESP32 receiver was uploaded directly with Espressif esptool; all four image hashes verified. Three HTTP 200 bridge uploads and current dashboard values (25°C, light 500) confirm the wired link forwards simulated STM32 readings to NETPIE.
+| STM32 NUCLEO-F411RE | ESP32-S3 | Function |
+| --- | --- | --- |
+| D8 / PA9, CN5 pin 1 | IO18 / GPIO18 | STM32 TX → ESP32 RX |
+| D2 / PA10, CN9 pin 3 | IO17 / GPIO17 | STM32 RX ← ESP32 TX |
+| GND | GND | Common reference |
 
-## What to do first
+Use GPIO labels rather than header position numbers. Do not connect board power pins together. Both sides use 3.3 V logic and **115200 baud, 8N1, no flow control**. USART2 on PA2/PA3 remains the independent USB debug connection.
 
-Plug the Nucleo into the computer through its ST-LINK USB connector. Keep the ESP32 connected through its existing USB cable. Do not connect jumper wires while either board has power.
+Board references: [ST UM1724](https://www.st.com/resource/en/user_manual/dm00105823-nucleo-f401re-user-manual-stmicroelectronics.pdf) and [ESP32-S3 UART routing](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/uart.html). Confirm clone carrier labels physically.
 
-The Nucleo ST-LINK connector uses a Mini-USB cable on this board family. A charging-only cable will not expose the board to the computer. Confirm the connector shape rather than forcing a plug.
+## Current telemetry contract
 
-The computer detects ST-LINK/V2.1 and the ESP32 USB serial bridge. CubeIDE could not be opened, so the user requested a command-line workaround. Official Arm GNU Toolchain 14.3.rel1 was downloaded into ignored `.tools/`; its SHA-256 matches Arm's published checksum. No system-wide installation was used.
+Frames are fixed-order ASCII terminated by a newline (`\n`), without a transmitted NUL. Example values below are illustrative:
 
-Build and upload without CubeIDE:
-
-```sh
-python3 tools/stm32.py build
-python3 tools/stm32.py flash
+```text
+V=6,SEQ=12,MS=13000,TEMP_CENTI=0,LIGHT=400,ALARM=0,SIM=0,FAULT=0,TEMP_RAW=450,LIGHT_LIMIT=500,TEMP_LIMIT=500,CMD=0,BUZZ=0,TEST=0
 ```
 
-The helper uses the existing CubeMX startup file, linker script, HAL sources, and STM32F411xE settings. Output goes to ignored `.build/stm32/`. Flashing uses the existing project-local OpenOCD from the Espressif tools package with its ST-LINK and STM32F4 targets. The full ARM build passes; three unused-parameter warnings originate in ST's HAL flash driver.
-
-Compiler source: [Arm GNU Toolchain](https://developer.arm.com/Tools%20and%20Software/GNU%20Toolchain), release 14.3.rel1, archive `arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi.tar.xz`.
-
-## Two wires
-
-Disconnect both USB cables before wiring. Use these two connections only:
-
-| Nucleo F411RE | ESP32-S3 |
+| Field | Meaning in current mode 2 |
 | --- | --- |
-| D8 / PA9, CN5 pin 1 | GPIO18, often labelled 18 or IO18 |
-| GND | GND |
+| `V` | Protocol version, currently 6 |
+| `SEQ` | Unsigned 32-bit telemetry-attempt counter |
+| `MS` | STM32 uptime in milliseconds |
+| `TEMP_CENTI` | Zero placeholder in raw mode; cloud Celsius is null |
+| `LIGHT` | Rounded EMA light counts, 0–4095 |
+| `ALARM` | Actual local output: sensor alarm OR active test pulse |
+| `SIM` | 0 for actual ADC input; 1 for simulation |
+| `FAULT` | Bit 0 temperature fault, bit 1 light fault; current raw mode sends 0 |
+| `TEMP_RAW` | Rounded EMA temperature-input counts, 0–4095 |
+| `LIGHT_LIMIT`, `TEMP_LIMIT` | Independently applied light and temperature-input limits, 1–4095 counts each |
+| `CMD` | Last applied threshold request ID; 0 after STM32 reset |
+| `BUZZ` | Last accepted buzzer request ID; retained after pulse ends |
+| `TEST` | Whether the timed pulse was active when sampled |
 
-GPIO18 means the pin carrying that printed GPIO label, not the eighteenth header position. The carrier photo shows GPIO18 and GND labels. The user has confirmed the two-wire connection. Do not connect 5V, 3V3, or any other power pins between the boards. Each board gets power from its own USB cable. This link uses 3.3 V logic and a common ground.
+`LIGHT` and `TEMP_RAW` retain their legacy names but carry **filtered** values. Original counts appear only in the local diagnostics. Counters wrap and restart on board reset; they are not wall-clock time.
 
-PA9/D8 is listed in [ST's Nucleo-64 manual](https://www.st.com/resource/en/user_manual/DM00105823.pdf). ESP32-S3 UART signals can be routed through the GPIO matrix, as described in [Espressif's hardware guide](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32s3/schematic-checklist.html). These documents do not confirm a clone carrier's header labels.
+## Compatibility and parsing
 
-## Firmware
+| Version accepted by ESP32 | Fields added to the base frame |
+| --- | --- |
+| V1 | Base fields through `SIM`; implicitly no fault flags |
+| V2 | `FAULT` |
+| V3 | `TEMP_RAW`; Celsius becomes unavailable |
+| V4 | `THRESHOLD`, `CMD` |
+| V5 | `BUZZ`, `TEST` |
+| V6 | Replaces `THRESHOLD` with `LIGHT_LIMIT`, `TEMP_LIMIT`; retains command IDs and test state |
 
-The STM32 application owns USART1 TX on PA9 in `Core/Src/room_guard_uart.c`. The module explicitly configures its clock and alternate function. `main.c` calls it from USER CODE sections and sends the existing version-1 message every two seconds. USART2 remains available for the ST-LINK debug output. All readings still have `SIM=1`; no sensor or buzzer is configured.
+The current STM32 formatter emits V2 in simulation mode and V6 in mode 2. The receiver accepts V1–V6, validates field order and ranges, and rejects extra fields, invalid characters, unsupported versions, and overlong lines. Telemetry buffers allow 191 characters plus NUL. Damaged lines are discarded through the next newline. This is framing and validation, not a checksum or guaranteed delivery.
 
-PA9 and USART1 are reserved by application code, outside `project.ioc`. Do not assign either to another peripheral in CubeMX. If USART1 is later moved into CubeMX, remove the application-owned initialization at the same time. Keep the standalone source files included after regeneration.
+## Delivery and freshness
 
-The ESP32 uses UART1 RX on GPIO18 and TX on GPIO17 at 115200 baud, 8 data bits, no parity, one stop bit. The return wire carries the threshold command described in the cloud control guide. A separate task reads UART while the network task waits on HTTPS. A one-element queue keeps only the latest valid sample.
+STM32 telemetry targets one frame per second. The local alarm is updated from 100 ms sensor samples independently of successful UART sends. Failed sends still advance the sequence counter.
 
-The parser requires the existing field order, numeric limits, and newline terminator. It rejects invalid characters, extra fields, unsupported versions, and overlong lines. It discards a damaged line through the next newline before accepting another line. Repeated source sequence/uptime pairs do not refresh the reading. This is framing and range checking; it is not a checksum or delivery acknowledgement.
+A dedicated ESP32 task parses UART while HTTPS operations wait. A one-element queue retains only the latest sample. Repeated source sequence/uptime pairs do not refresh it. Only new samples less than ten seconds old, with valid network-time receipt timestamps, are uploaded. There is no offline replay queue.
 
-Only new samples received less than ten seconds ago are eligible for upload. The cloud timestamp records receipt of the STM32 sample, not the later upload time. If UART stops, the ESP32 stops refreshing the Shadow; the dashboard age continues and becomes STALE. Samples received before network time is valid are not uploaded. After network recovery, the bridge uses the latest recent sample rather than replaying an offline queue.
+If ADC acquisition or UART delivery stops, the dashboard must become stale rather than displaying repeated old data as new. `sample_unix_ms` identifies ESP32 receipt time; `source_uptime_ms` identifies STM32 uptime. The ESP32's `boot_id` changes on its own reset, not on an STM32 reset.
 
-`boot_id` identifies the ESP32 boot. `sequence` and `source_uptime_ms` come from the STM32 and can restart when the STM32 resets. A changed sequence alone is not proof of a new ESP32 boot.
+## Return commands
 
-## Build and hardware checks
+The ESP32 forwards bounded newline-terminated `SET` and `BUZZ` strings from its NETPIE Shadow. It validates expiry, its boot ID, source freshness, and feature support before forwarding. The STM32 parses UART bytes from an interrupt-fed bounded queue and applies commands in its main loop. Expiry and ESP32 boot checks belong to the ESP32 because the STM32 has no real-time clock.
 
-1. Run `sh tests/run.sh` and `sh tools/esp32.sh compile-check`. The latter uses blank configuration and must not be uploaded for a network test.
-2. Build the existing `project` in STM32CubeIDE. Confirm `room_guard.c` and `room_guard_uart.c` are included. Upload to the Nucleo through ST-LINK.
-3. Build the configured ESP32 sketch with `sh tools/esp32.sh build`, then upload the configured image through its detected serial port. Keep compiler diagnostics private when using actual configuration.
-4. Verify consecutive STM32 messages on its debug port and successful `STM32 sample upload HTTP status: 200` messages on the ESP32 debug port. Verify changing sample sequences on the dashboard, with SIMULATED DATA visible.
-5. Disconnect power from the Nucleo only. Keep the ESP32 powered. The last sample must become STALE after ten seconds; the ESP32 must not generate substitute readings. Restore Nucleo power and verify fresh samples resume.
-6. Toggle the hotspot and verify recovery with the UART reader still running. The cloud-only recovery check does not establish the new bridge's hardware behavior.
+See [cloud controls](cloud-control.md) for exact strings, dashboard expressions, confirmation semantics, and replay limits.
 
-The host syntax check does not replace the STM32 ARM build or these physical checks. No end-to-end link pass is claimed until both boards run this firmware with the checked wiring.
+## Build and verify
 
-## Runtime evidence from this session
+Run native tests, build the STM32, and compile-check the ESP32 using the [README commands](../README.md#build-and-inspect). Upload configured images only after identifying the correct boards and ports. The helpers do not bundle their local toolchains.
 
-- STM32 ARM build: text 8,624 bytes, initialized data 108 bytes, BSS 2,212 bytes. The generated link script also reserves heap and stack.
-- ST-LINK programming and flash verification passed.
-- STM32 USB output contained consecutive source sequences 5, 6, 7 with uptime 12,000, 14,000, 16,000 ms, temperature 2500, light 500, alarm 0, SIM 1.
-- ESP32 configured build passed: 1,065,503 bytes flash and 45,296 bytes global RAM. Direct esptool programming verified all four image hashes. Arduino CLI upload attempts had failed with serial permission errors.
-- Three receiver HTTP 200 responses were observed. A refreshed dashboard showed the same STM32 values, source sequence 95, and sample age two seconds.
-- A controlled STM32 halt/reset completed. After restart the dashboard showed a fresh source sequence 2, later advancing to 14 without another dashboard refresh. The stale interval during this new bridge test was not captured. A second halt attempt failed to open ST-LINK and made no verified change; do not count that attempt as a pass.
-- Full sensor, buzzer, UART interruption/stale, and hotspot recovery checks on the new bridge remain open. Earlier cloud-only stale and hotspot checks do not replace them.
+1. Inspect fresh `--bridge` output on STM32 USB serial, or use a platform-appropriate serial terminal.
+2. Check ESP32 upload HTTP status and advancing source sequence on NETPIE.
+3. Confirm recent sample age and the correct live/raw or simulated label.
+4. For a stopped-source check, keep ESP32 powered while stopping STM32 telemetry. Confirm stale indication, then fresh recovery after restoring it.
+5. Check the return path by requesting a pair of thresholds and waiting for both matching applied values and the command ID.
+
+Existing bridge, fault, outage, and control evidence is summarized in the [demo guide](alarm-demo.md#recorded-evidence). A native parser pass or successful compile alone is not an end-to-end hardware result.

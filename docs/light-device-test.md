@@ -1,70 +1,59 @@
-# Minimal STM32 device test
+# Sensor wiring and local ADC diagnostics
 
-The STM32 runs a local USB UART test. UART is the serial connection that carries text to the computer. The ESP32 and cloud are outside this test.
+The current STM32 firmware reads light on **A0/PA0** and the temperature module on **A1/PA1**. Mode 2 forwards filtered values to the cloud and uses them for the alarm. Mode 1 provides isolated local diagnostics. Neither mode converts the readings to °C or lux.
 
-The firmware build and flash verification passed. The terminal viewer receives a line every half-second. The operator later reported a sustained covered light reading and audible buzzer sound from a separate power test. Temperature response remains unconfirmed.
+## Connect the sensors
 
-## Breadboard connections
-
-Disconnect both USB cables before changing wires. Connect STM32 3V3 to one breadboard power rail. Connect STM32 GND to another rail. Use the same continuous rail sections for the module connections. Some breadboards split their power rails in the middle.
-
-Each module pin must occupy a separate numbered row. Adjacent holes within a numbered row can be connected internally. Do not put all three module pins into the same connected row.
-
-The supplied sensor photos match the common KY-018 and KY-013 style. Their front faces show `S` and `−`. The middle pin is the supply pin in this layout. This identification uses the photos and reference layouts, rather than a printed model number.
+Disconnect both USB supplies before changing wires. The photographed modules resemble KY-018 and KY-013 layouts with `S`, a middle supply pin, and `−`; verify the actual module markings before applying power.
 
 | Connection | Light module | Temperature module |
 | --- | --- | --- |
-| Signal | S to STM32 A0 / PA0 | S to STM32 A1 / PA1 |
-| Supply | Middle pin to 3V3 rail | Middle pin to 3V3 rail |
-| Ground | Minus pin to GND rail | Minus pin to GND rail |
+| Signal | S → A0 / PA0 | S → A1 / PA1 |
+| Supply | Supply → STM32 3V3 | Supply → STM32 3V3 |
+| Ground | Minus → STM32 GND | Minus → STM32 GND |
 
-Use 3.3 V for both modules. Do not use 5 V on these analog inputs. These are raw response tests. They do not establish temperature accuracy or light level in lux.
+Use continuous breadboard rail sections and separate electrical rows for each module pin. Some power rails are split in the middle. Keep analog inputs within 0–3.3 V; do not supply these modules from 5 V for this setup.
 
-References: [KY-018 light module](https://sensorkit.joy-it.net/en/sensors/ky-018) and [KY-013 thermistor module](https://sensorkit.joy-it.net/en/sensors/ky-013).
+Reference layouts: [KY-018](https://sensorkit.joy-it.net/en/sensors/ky-018) and [KY-013](https://sensorkit.joy-it.net/en/sensors/ky-013). A reference layout does not identify every unmarked replacement module.
 
-## Show readings on screen
+## Select and view diagnostics
 
-Reconnect the Nucleo through its ST-LINK USB connector. Close other programs that read its serial port. Run this command in a terminal on this computer:
+For local isolation, select `ROOM_GUARD_DEVICE_TEST=1` in `project/Core/Src/main.c`, rebuild, and flash using the [STM32 guide](stm32-bringup.md). This mode sends no bridge frames; NETPIE will become stale. Restore `2`, rebuild, and flash afterward to resume the current full pipeline.
+
+Mode 2 already prints the same local diagnostics, so changing modes is unnecessary just to inspect readings. On the original Linux setup:
 
 ```sh
-python3 /home/azther0z/Desktop/embedded-system-project/tools/uart_monitor.py
+python3 tools/uart_monitor.py
 ```
 
-The viewer finds the connected Nucleo and uses 115200 baud. Ctrl+C stops the viewer and releases the port. The firmware prints this format:
+The viewer uses ST-LINK serial at 115200 baud. On other hosts, select the corresponding serial port in a terminal application. Close competing serial readers first. Example output, not a measurement:
 
 ```text
-LIGHT_RAW=1234,TEMP_RAW=2100,MS=5000
+LIGHT_RAW=1234,TEMP_RAW=2100,LIGHT_EMA10=1200,TEMP_EMA10=2080,LIGHT_MV_EST=994,TEMP_MV_EST=1692,VREF_RAW=1500,MS=5000
 ```
 
-Those numbers are an example, not measurements. `MS` is the number of milliseconds since the STM32 started. It helps identify old buffered lines. A changing number on an unconnected input does not prove sensor operation.
+| Field | Meaning |
+| --- | --- |
+| `LIGHT_RAW`, `TEMP_RAW` | Original 12-bit ADC readings, 0–4095 |
+| `LIGHT_EMA10`, `TEMP_EMA10` | Rounded EMA counts; alpha = 2/11, seeded by the first sample |
+| `LIGHT_MV_EST`, `TEMP_MV_EST` | Original counts scaled to millivolts using nominal 3.3 V |
+| `VREF_RAW` | Internal reference ADC reading; not used to correct the displayed voltage |
+| `MS` | STM32 uptime in milliseconds |
 
-Cover and uncover the light disc. A clear, repeated change must follow those actions. Warm the thermistor bead gently between fingers. The temperature raw value must change consistently. Do not apply flame or a hot tool. Record actual readings and the actions that caused them.
+Samples target 100 ms intervals. Channel conversion timeouts are bounded at 10 ms. A failed light, temperature, or reference acquisition prints `SENSOR_ADC_ERROR` and does not update either filter. During a failure, mode 2 suppresses valid telemetry and retains the previous sensor alarm; a timed buzzer pulse can still expire. Successful ADC conversion alone cannot identify a disconnected sensor.
 
-## Buzzer test
+## Physical response checks
 
-The photographed buzzer resembles a KY-012 active buzzer. The [Joy-IT reference](https://www.sensorkit.joy-it.net/en/sensors/ky-012) specifies 3.3–5 V and up to 30 mA. Its `S` pin supplies the buzzer. Its middle pin is unused in that reference layout. Confirm a matching layout before connecting an unmarked replacement.
+1. Inspect wiring and record the firmware mode before powering up.
+2. Record an uncovered baseline, then cover and uncover the light disc repeatedly without moving wires. Compare the original and filtered values; filtering will delay changes.
+3. Gently warm the thermistor bead and record whether the change repeats. Avoid flame or hot tools. Do not label a raw count as a temperature.
+4. Record actual ranges, timestamps, and actions. A changing floating input is not evidence of sensor operation.
+5. For temperature accuracy claims, add a reference thermometer, a justified conversion model, and measured calibration results.
 
-For a separate brief power test, connect buzzer S to the 3V3 rail and buzzer minus to the GND rail. Leave its middle pin disconnected. Make these connections with USB power disconnected. Apply power briefly and listen, then disconnect power. Record the result as a manual buzzer power test.
+Earlier reference tests reportedly drove both ADC inputs near 4095 from 3.3 V. Later operator observations reported that covering the light module and heating the temperature module raised their counts after wiring corrections. These are response observations; calibration and precise physical accuracy remain unverified. Earlier near-zero and full-scale problems are preserved in the [historical progress note](progress-2026-11-18.md).
 
-Do not connect this buzzer directly to a STM32 GPIO output for automatic switching. A suitable driver is needed for that test. This firmware does not switch the buzzer and does not report a false buzzer pass on UART.
+## Alarm and buzzer
 
-## Firmware and current evidence
+In mode 2 either filtered input reaching the respective applied threshold activates D7 and LD2. Both must fall below their own limits to clear. Both defaults are 500 counts; see [cloud controls](cloud-control.md) for changing them and requesting the one-second output test.
 
-`room_guard_device_test.c` reads ADC1 channels 0 and 1 through PA0 and PA1. ADC means analog-to-digital converter. It converts voltage into a number from 0 to 4095. Each conversion has a ten-millisecond timeout. A timeout prints `SENSOR_ADC_ERROR` instead of a reading.
-
-`ROOM_GUARD_DEVICE_TEST=1` in `main.c` selects this local test. The test sends no frames to the ESP32. The dashboard will become stale. Set the switch to zero, rebuild, and flash to restore the simulated board-to-cloud link.
-
-```sh
-python3 tools/stm32.py build
-python3 tools/stm32.py flash
-```
-
-The current build uses 8,744 bytes of code, 92 bytes of initialized data, and 2,052 bytes of BSS. Flash verification passed. The viewer received current timestamps at 500-millisecond intervals. Light values remained near zero. Temperature input values appeared, but temperature sensor wiring was not confirmed. Neither physical sensor test passes on that evidence alone.
-
-## End-of-session observations
-
-The operator confirmed the intended sensor connections to A0 and A1, shared 3V3, and shared GND. Both inputs read near 4095 during a temporary 3.3 V input test, according to the operator. The operator later clarified that the covered light reading stayed around 30–40. The buzzer produced sound during the separate supply power test.
-
-The temperature reading remained mostly zero. Touching the warmed bead produced values around 30–50 for about three half-second readings. That brief response does not establish working temperature sensing. No multimeter was available, and investigation stopped at the user's request.
-
-The last diagnostic instruction temporarily moved the temperature module onto A0 using the light module's wiring. Inspect the actual connections before restarting tests. The [progress submission](progress-2026-11-18.md) distinguishes the verified UART bridge, operator observations, and unfinished work.
+The photographed active buzzer resembles a KY-012. Its reference layout uses S as the supply and minus as ground, with the middle pin unused. The [module reference](https://www.sensorkit.joy-it.net/en/sensors/ky-012) lists up to 30 mA. Use a suitable driver for automatic GPIO switching. The earlier direct D7 sound observation does not establish a validated electrical design. Record a separate power-only sound test separately from firmware control evidence.

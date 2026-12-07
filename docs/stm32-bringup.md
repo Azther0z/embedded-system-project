@@ -1,67 +1,61 @@
-# STM32 serial bring-up
+# STM32 setup and firmware modes
 
-Status: the initial isolated check was skipped. The STM32 has since been built, flashed with verification, and observed sending three valid USB debug frames during the [serial link milestone](stm32-esp32-link.md). The ESP32 also forwards those simulated readings to NETPIE.
+The target is the NUCLEO-F411RE configured in `project/project.ioc`. Current application behavior comes from `project/Core/Src/main.c` and the `room_guard_*` modules. Earlier isolated serial bring-up used fixed V1 messages; the current default sends V6 real-input telemetry.
 
-This first implementation checks the generated NUCLEO-F411RE project and its existing serial output. It does not measure sensors, drive a buzzer, connect an ESP32, or contact the cloud.
+## Build prerequisites
 
-## Build and run
+The command-line helper uses the existing CubeMX sources, startup assembly, STM32F411xE definitions, and flash linker script. It expects these ignored local installations:
 
-1. Open the existing `project` project in STM32CubeIDE. If it is not listed, import the existing project from the repository's `project/` directory.
-2. Build the Debug configuration. Confirm that `Core/Src/room_guard.c` appears in the build. The existing project includes the `Core` source directory, so no extra source path should be necessary; refresh the project if the new file is not visible.
-3. Connect the Nucleo board through its ST-LINK USB connection and upload/run the firmware using the existing IDE setup.
-4. Open the board's ST-LINK virtual serial port, if exposed by the board/host setup, at **115200 baud, 8 data bits, no parity, 1 stop bit, no flow control**. Select the port that appears when connecting this board. Close any other program holding the same port.
-5. Observe one line about every two seconds. Successful UART transmission also toggles the onboard green LD2 LED.
+- Arm GNU Toolchain 14.3.rel1 at `.tools/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-eabi/`.
+- Espressif OpenOCD at `.tools/arduino/data/packages/esp32/tools/openocd-esp32/v0.12.0-esp32-20250707/` for flashing.
 
-The generated USART2 setup uses PA2 TX and PA3 RX. This step relies on the board's USB serial routing; if no data appears, verify that routing against the exact board manual. Do not connect the ESP32 to these pins for this check. The separate ESP32 UART remains to be configured later.
+These paths came from the original Linux x86-64 development machine. A fresh checkout does not include the tools. On another operating system, use a compatible STM32CubeIDE installation or adapt the helper to an installed native toolchain. Obtain tools from the [Arm toolchain page](https://developer.arm.com/Tools%20and%20Software/GNU%20Toolchain) or the relevant vendor distribution.
 
-Example output:
-
-```text
-V=1,SEQ=0,MS=2000,TEMP_CENTI=2500,LIGHT=500,ALARM=0,SIM=1
-V=1,SEQ=1,MS=4000,TEMP_CENTI=2500,LIGHT=500,ALARM=0,SIM=1
-```
-
-Exact `MS` values can differ. Temperature, light, and alarm remain fixed in this step. **`SIM=1` means simulated data, including the alarm value.** The blinking LED now requires successful sends on both UART outputs; it is not an alarm or proof that a receiver got the message.
-
-## Message format, version 1
-
-Each message is ASCII text ending with a newline (`\n`). No NUL byte is transmitted. Field order is fixed for this version.
-
-| Field | Meaning |
-| --- | --- |
-| `V` | Format version, currently 1 |
-| `SEQ` | Unsigned 32-bit send-attempt counter, starting at zero |
-| `MS` | Unsigned 32-bit milliseconds since startup |
-| `TEMP_CENTI` | Signed integer hundredths of a degree Celsius; 2500 represents 25°C |
-| `LIGHT` | Relative raw 12-bit reading, 0–4095; not lux |
-| `ALARM` | 0 or 1; currently a fixed simulated value |
-| `SIM` | 1 for simulated readings; 0 is reserved for real readings later |
-
-Integer temperature formatting avoids requiring floating-point `printf` support. The format's numeric range is not a claim about sensor accuracy or operating range. Sequence and millisecond counters wrap and reset on a device restart; neither is a wall-clock timestamp. The future bridge must track receipt of new messages rather than repeatedly upload an old frame as fresh data.
-
-The main loop schedules sends using elapsed milliseconds rather than a two-second blocking delay. Each send has a 20 ms timeout. A failed send does not stop the loop, and the sequence counter advances so a later receiver can notice a gap. Formatting errors and short buffers return no frame. There is no acknowledgement or delivery guarantee in this step.
-
-## Verification
-
-Run the portable formatter tests from the repository root:
+From the repository root:
 
 ```sh
 sh tests/run.sh
+python3 tools/stm32.py build
+python3 tools/stm32.py flash
 ```
 
-These tests need a host C compiler (`cc`, or set `CC`). They check the message contract, signed values, counter limits, invalid fields, and truncation handling. They do not prove that the firmware links, runs, or reaches the serial port.
+Build output goes into ignored `.build/stm32/`, including `room-guard.elf`, `.hex`, and `.map`. Flashing programs through ST-LINK, verifies flash, and resets the board. Build before flash so that the uploaded image reflects current source.
 
-Hardware acceptance checks still to run:
+For CubeIDE, import the existing `project/` project and build its Debug configuration. Confirm every application module under `Core/Src/` is included. Connect the Nucleo through ST-LINK before uploading.
 
-- Debug firmware builds and uploads successfully in CubeIDE.
-- Consecutive complete lines arrive approximately every two seconds, with `SIM=1`.
-- Resetting the board restarts the sequence counter.
-- No sensor, buzzer, or external UART wiring is needed.
+## Select the operating mode
 
-## CubeMX regeneration
+Edit `ROOM_GUARD_DEVICE_TEST` in `Core/Src/main.c`, then rebuild and flash:
 
-All edits to `main.c` are inside `USER CODE` sections. `project.ioc`, peripheral initialization, and HAL files have not been edited for this step. Keep CubeMX's “Keep User Code” setting enabled. The standalone `room_guard.c` and `room_guard.h` files live under `Core`; verify they remain present and included after regeneration, then rebuild.
+| Mode | Input and output |
+| --- | --- |
+| `2` (default) | A0/A1 ADC sampled every 100 ms; EMA alarm; V6 bridge telemetry every 1000 ms; threshold and buzzer commands |
+| `1` | The same ADC diagnostics on USB serial; no bridge frames or command processing; alarm outputs remain at startup LOW |
+| `0` | Simulated temperature and fault sequence; V2 frames every 1000 ms; local alarm at 30°C ON / 29°C OFF; no cloud control |
 
-## Next work
+The simulated cycle advances every five telemetry attempts, so its eight stages nominally take **40 seconds** at the current one-second telemetry period. Older notes describing ten-second stages refer to the previous two-second period.
 
-The ESP32 cloud-only milestone is complete. The dedicated USART1 sender and ESP32 receiver are now prepared. Follow [STM32-to-ESP32 link setup](stm32-esp32-link.md) for wiring, builds, and hardware checks. The original isolated USB serial check remains skipped; no physical link pass is implied.
+## Serial output
+
+USART2 uses PA2/PA3 for ST-LINK debug output at **115200 baud, 8N1, no flow control**. USART1 on PA9/PA10 is the separate ESP32 link. See the [link guide](stm32-esp32-link.md) before connecting the boards.
+
+The existing viewer discovers Linux `/dev/serial/by-id/*STLink*` devices:
+
+```sh
+python3 tools/uart_monitor.py
+python3 tools/uart_monitor.py --bridge
+```
+
+Use the first command for 10 Hz diagnostics in modes 1/2, and the second for bridge frames in modes 0/2. Close other readers first; Ctrl+C releases the port. The viewer is Linux-specific. On macOS or Windows, select the ST-LINK virtual serial port in a terminal application with the same serial settings.
+
+Raw counts and estimated millivolts are not calibrated temperature or lux. A displayed line does not prove cloud delivery. Check advancing source sequence and sample age separately on NETPIE.
+
+## Application-owned peripherals
+
+The application configures ADC1 on PA0/PA1, USART1 on PA9/PA10 with receive interrupts, and PA8/D7 as an active-high alarm control output. LD2 mirrors the alarm output. D7 starts LOW. Do not assign these resources to a different function in CubeMX.
+
+Changes in generated `main.c` are kept inside `USER CODE` blocks. Enable CubeMX's Keep User Code option, preserve standalone `room_guard_*` files, and rebuild after regeneration. If moving a peripheral into generated configuration, remove its duplicate application initialization at the same time.
+
+## What each check establishes
+
+Native tests exercise portable alarm, filtering, telemetry, parser, and command behavior. An ARM build checks compilation and linking. Flash verification checks programmed bytes. Only fresh serial output and a physical run establish runtime behavior; hardware checks were not repeated as part of documentation maintenance. Earlier upload and runtime evidence is summarized in the [demo guide](alarm-demo.md#recorded-evidence).

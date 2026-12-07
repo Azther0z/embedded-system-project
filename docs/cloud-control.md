@@ -1,5 +1,7 @@
 # Cloud controls
 
+This is the current mode-2 paired-control reference. See the [README](../README.md) for operating modes and the [UART guide](stm32-esp32-link.md) for V6 telemetry. The optional [Next.js dashboard](../dashboard/README.md) sends the same device commands through its server; the NETPIE widget expressions below apply to the hosted NETPIE dashboard.
+
 Remote threshold control and a one-second buzzer button were implemented and tested on 7 December 2026. The user approved this extension to the earlier monitoring-only scope. It is optional for the recorded course requirements.
 
 Open the [Room Guard dashboard](https://portal.netpie.io/p/P636805670405/dash/DH516639617241). Enter **Light threshold** and **Temperature input threshold**, then press **Apply both thresholds**. Wait for **Confirmed by STM32** and check both applied values. The fields are drafts; only the applied values confirm the board settings. Opening the page starts the draft fields at 500 without sending a command.
@@ -8,7 +10,7 @@ Each rounded EMA sensor input has its own limit. Light at or above the light lim
 
 ## One-second buzzer button
 
-Press **Sound buzzer for 1 second** at the top of the dashboard. Cloud delivery can take several seconds. After the STM32 receives the command, it drives D7 and LD2 HIGH for 1000 ms. It then clears them if the sensor alarm is inactive. The threshold stays unchanged. An active sensor alarm continues after the test ends.
+Press **Sound buzzer for 1 second** at the top of the dashboard. Cloud delivery can take several seconds. After the STM32 receives the command, it drives D7 and LD2 HIGH for 1000 ms. It then clears them if the sensor alarm is inactive. Both thresholds stay unchanged. An active sensor alarm continues after the test ends.
 
 The board uses its own millisecond timer. It does not pause sensing or wait for NETPIE to end the sound. A retry with the same command ID cannot extend or repeat the pulse. A separate click creates a new command ID. Overlapping, distinct commands start a new one-second interval from the latest accepted command.
 
@@ -33,7 +35,7 @@ Unplug both boards before changing wires. Each board keeps its own USB power.
 | STM32 NUCLEO-F411RE | ESP32-S3 | Direction |
 | --- | --- | --- |
 | D8 / PA9 | IO18 | Sensor data and confirmation to ESP32 |
-| D2 / PA10, CN9 pin 3 | IO17 | Threshold command to STM32 |
+| D2 / PA10, CN9 pin 3 | IO17 | Threshold and buzzer commands to STM32 |
 | GND | GND | Common ground |
 
 Do not connect power pins between the boards. The user confirmed adding IO17 to D2 before the firmware uploads. ST documents D2/PA10 in [UM1724, Table 16](https://www.st.com/resource/en/user_manual/dm00105823-nucleo-f401re-user-manual-stmicroelectronics.pdf#page=45). ESP32 pin routing follows [Espressif's UART documentation](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/peripherals/uart.html).
@@ -78,6 +80,8 @@ Retries stop after confirmation or expiry. The ESP32 remembers a completed reque
 NETPIE's [Device API](https://docs.netpie.io/en/device-api.html) documents Shadow GET and merge PUT. Its [dashboard guide](https://docs.netpie.io/dashboard.html) documents Write Shadow and button actions. Shadow responses are bounded to 3071 decoded bytes; a larger response is rejected. Keep unrelated large data out of this device Shadow. Continuous operation at these demo rates exceeds NETPIE's [free monthly quotas](https://docs.netpie.io/quota-netpie.html).
 
 ## Validation
+
+The commands below require the project-local firmware toolchains described in the [STM32](stm32-bringup.md) and [ESP32](esp32-cloud.md) setup guides. A fresh checkout does not include them. Recorded build and hardware outcomes below come from the implementation sessions; documentation maintenance does not repeat those physical checks.
 
 Local checks:
 
