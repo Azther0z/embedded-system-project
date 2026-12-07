@@ -1,5 +1,7 @@
 # STM32 to ESP32 serial link
 
+Current cloud-control update: the user added ESP32 IO17 → STM32 D2/PA10. USART1 now receives threshold and one-second buzzer commands. V5 raw telemetry reports both command IDs, the applied threshold, and the buzzer test state. Sensor sampling remains 10 Hz; telemetry targets 1 Hz. See the [cloud control guide](cloud-control.md) for the current wiring and verified behavior. The earlier one-way setup below is historical.
+
 Current update: mode 2 sends version-3 raw ADC messages with `SIM=0` and a trailing `TEMP_RAW=0..4095`. The ESP32 accepts versions 1–3. Raw-only messages cannot activate the alarm. Their cloud Celsius value is null, and the dashboard displays counts and approximate volts. Both firmwares were uploaded and live raw data was observed on NETPIE. See [current mode and limits](alarm-demo.md#current-mode-real-adc-pipeline).
 
 Update on 7 December 2026: the current STM32 fault demo sends version-2 frames. The ESP32 receiver accepts versions 1 and 2. Version 2 adds a required trailing `,FAULT=n` before the newline: bit 0 means invalid temperature and bit 1 means invalid light. Values 0–3 are accepted. Old version-1 messages imply no reported sensor faults. Invalid values become JSON `null` with explicit `temperature_fault` and `light_fault` flags. The current demonstration injects faults in software, not through physical sensor disconnects. See [alarm and fault demo](alarm-demo.md). Earlier version-1 evidence follows.
@@ -44,7 +46,7 @@ The STM32 application owns USART1 TX on PA9 in `Core/Src/room_guard_uart.c`. The
 
 PA9 and USART1 are reserved by application code, outside `project.ioc`. Do not assign either to another peripheral in CubeMX. If USART1 is later moved into CubeMX, remove the application-owned initialization at the same time. Keep the standalone source files included after regeneration.
 
-The ESP32 uses UART1 RX on GPIO18 at 115200 baud, 8 data bits, no parity, one stop bit. There is no return wire or command protocol. A separate task reads UART while the network task waits on HTTPS. A one-element queue keeps only the latest valid sample.
+The ESP32 uses UART1 RX on GPIO18 and TX on GPIO17 at 115200 baud, 8 data bits, no parity, one stop bit. The return wire carries the threshold command described in the cloud control guide. A separate task reads UART while the network task waits on HTTPS. A one-element queue keeps only the latest valid sample.
 
 The parser requires the existing field order, numeric limits, and newline terminator. It rejects invalid characters, extra fields, unsupported versions, and overlong lines. It discards a damaged line through the next newline before accepting another line. Repeated source sequence/uptime pairs do not refresh the reading. This is framing and range checking; it is not a checksum or delivery acknowledgement.
 

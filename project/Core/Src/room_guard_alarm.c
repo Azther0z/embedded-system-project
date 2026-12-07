@@ -13,6 +13,32 @@ void RoomGuard_AlarmUpdate(RoomGuardAlarm *state, bool temperature_valid,
 
 bool RoomGuard_InputAlarmActive(uint16_t light, uint16_t temperature)
 {
-  return light >= ROOM_GUARD_INPUT_THRESHOLD ||
-         temperature >= ROOM_GUARD_INPUT_THRESHOLD;
+  return RoomGuard_InputAlarmAt(light, temperature, ROOM_GUARD_INPUT_THRESHOLD);
+}
+
+bool RoomGuard_InputAlarmAt(uint16_t light, uint16_t temperature, uint16_t threshold)
+{
+  return light >= threshold || temperature >= threshold;
+}
+
+bool RoomGuard_BuzzerTestStart(RoomGuardBuzzerTest *state, uint32_t id, uint32_t now)
+{
+  if (!id || id == state->command_id) return false;
+  state->command_id = id;
+  state->started_ms = now;
+  state->active = true;
+  return true;
+}
+
+bool RoomGuard_BuzzerTestActive(RoomGuardBuzzerTest *state, uint32_t now)
+{
+  if (state->active && (uint32_t)(now - state->started_ms) >= 1000U)
+    state->active = false;
+  return state->active;
+}
+
+bool RoomGuard_BuzzerOutput(bool sensor_alarm, RoomGuardBuzzerTest *test, uint32_t now)
+{
+  bool active = RoomGuard_BuzzerTestActive(test, now);
+  return sensor_alarm || active;
 }

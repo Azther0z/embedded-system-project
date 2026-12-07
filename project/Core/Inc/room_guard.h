@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /* Includes space for the trailing NUL; send only the returned byte count. */
-#define ROOM_GUARD_FRAME_CAPACITY 160U
+#define ROOM_GUARD_FRAME_CAPACITY 192U
 
 typedef struct
 {
@@ -18,6 +18,10 @@ typedef struct
   uint16_t temperature_raw;
   uint8_t raw_temperature; /* 1: raw-only input, no valid Celsius value */
   uint8_t faults; /* bit 0: invalid temperature; bit 1: invalid light */
+  uint16_t threshold; /* Nonzero selects V5 raw-mode control confirmation. */
+  uint32_t command_id; /* Last command applied by this STM32 boot; zero at reset. */
+  uint32_t buzzer_command_id;
+  uint8_t buzzer_test;
 } RoomGuardReading;
 
 /* Returns bytes excluding NUL, or zero for invalid input/insufficient space.

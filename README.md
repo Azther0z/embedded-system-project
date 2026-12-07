@@ -1,6 +1,10 @@
+## Cloud control update
+
+Remote threshold adjustment and a **Sound buzzer for 1 second** button are now implemented and tested. Use the NETPIE dashboard slider and wait for **Confirmed by STM32**. The applied threshold controls both EMA inputs, accepts 1–4095 ADC counts, and resets to 500 when the STM32 restarts. The user approved adding this feature after the earlier monitoring-only scope below. See the [cloud control guide](docs/cloud-control.md) for wiring, commands, checks, and current limits.
+
 ## Current alarm rule
 
-The buzzer and LD2 turn on when EMA-smoothed light **or** temperature input is at least 500 ADC counts. They turn off when both inputs are below 500. This is a count threshold, not a temperature in degrees. It replaces the earlier light-only >500 rule in the historical notes below. Sensor sampling remains 10 Hz and cloud forwarding targets 1 Hz.
+The buzzer and LD2 turn on when EMA-smoothed light **or** temperature input reaches the applied threshold (500 ADC counts by default). They turn off when both inputs are below it. This is a count threshold, not a temperature in degrees. It replaces the earlier light-only >500 rule in the historical notes below. Sensor sampling remains 10 Hz and cloud forwarding targets 1 Hz; HTTPS command polling affects the actual upload rate.
 
 ## Cloud cadence trial
 

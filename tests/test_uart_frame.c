@@ -47,7 +47,7 @@ int main(void)
   assert(!feed(&reader, "\n", &r));
   assert(!feed(&reader, valid, &r));
   assert(feed(&reader, "\n", &r));
-  char payload[448];
+  char payload[640];
   assert(formatBridgeTelemetry(payload, sizeof(payload), &r, 1, 1800000000000ULL));
   assert(strstr(payload, "\"temperature_centi_c\":-32768"));
   assert(strstr(payload, "\"sequence\":4294967295"));
@@ -56,7 +56,7 @@ int main(void)
   assert(payload[0] == '\0');
   assert(formatBridgeTelemetry(payload, sizeof(payload), &r, 1, 0) == 0);
   // Exercise the actual STM32 sender format through the ESP32 line reader.
-  RoomGuardReading source = {23U, 45000U, -1250, 700U, 0U, 1U, 0U, 0U, 0U};
+  RoomGuardReading source = {23U, 45000U, -1250, 700U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
   char frame[ROOM_GUARD_FRAME_CAPACITY];
   assert(RoomGuard_Format(frame, sizeof(frame), &source));
   assert(feed(&reader, frame, &r));
@@ -123,6 +123,29 @@ int main(void)
   assert(r.alarm == 1);
   assert(formatBridgeTelemetry(payload, sizeof(payload), &r, 1, 1));
   assert(strstr(payload, "\"alarm\":true"));
+  source.threshold = 1200;
+  source.command_id = UINT32_MAX;
+  source.buzzer_command_id = UINT32_MAX;
+  source.buzzer_test = 1;
+  assert(RoomGuard_Format(frame, sizeof(frame), &source));
+  assert(strstr(frame, "V=5,SEQ=42"));
+  assert(feed(&reader, frame, &r));
+  assert(r.threshold == 1200 && r.command_id == UINT32_MAX);
+  assert(r.buzzer_command_id == UINT32_MAX && r.buzzer_test && r.buzzer_supported);
+  assert(formatBridgeTelemetry(payload, sizeof(payload), &r, 1, 1));
+  assert(strstr(payload, "\"threshold_applied\":1200"));
+  assert(strstr(payload, "\"threshold_command_applied\":4294967295"));
+  assert(strstr(payload, "\"buzzer_command_applied\":4294967295"));
+  assert(strstr(payload, "\"buzzer_test_active\":true"));
+  source.sequence = source.uptime_ms = UINT32_MAX;
+  source.light_raw = source.temperature_raw = source.threshold = 4095;
+  source.temperature_centi_c = INT16_MIN;
+  assert(RoomGuard_Format(frame, sizeof(frame), &source));
+  assert(feed(&reader, frame, &r));
+  assert(formatBridgeTelemetry(payload, sizeof(payload), &r, UINT32_MAX, UINT64_MAX));
+  assert(!parseBridgeFrame("V=4,SEQ=1,MS=2,TEMP_CENTI=0,LIGHT=4,ALARM=0,SIM=0,FAULT=0,TEMP_RAW=5,THRESHOLD=0,CMD=1", &r));
+  assert(!parseBridgeFrame("V=4,SEQ=1,MS=2,TEMP_CENTI=0,LIGHT=4,ALARM=0,SIM=0,FAULT=0,TEMP_RAW=5,THRESHOLD=4096,CMD=1", &r));
+  assert(!parseBridgeFrame("V=4,SEQ=1,MS=2,TEMP_CENTI=0,LIGHT=4,ALARM=0,SIM=0,FAULT=0,TEMP_RAW=5,THRESHOLD=500,CMD=4294967296", &r));
   source.alarm = 0;
   source.temperature_raw = 4096;
   assert(!RoomGuard_Format(frame, sizeof(frame), &source));

@@ -53,13 +53,14 @@
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-/* Mode 0 simulates inputs; mode 2 reads ADC inputs and alarms when either EMA input is at least 500. */
+/* Mode 2 alarms when either EMA input reaches the runtime ADC threshold. */
 static RoomGuardAlarm alarm_state;
+static RoomGuardBuzzerTest buzzer_test;
 #if ROOM_GUARD_DEVICE_TEST != 2
 static const int16_t demo_temperatures[] = {2500, 3100, 3100, 2950, 2800, 2500, 2500, 2500};
 static const uint8_t demo_faults[] = {0U, 0U, 1U, 0U, 0U, 2U, 1U, 0U};
 #endif
-static RoomGuardReading reading = {0U, 0U, 2500, 500U, 0U, 1U, 0U, 0U, 0U};
+static RoomGuardReading reading = {0U, 0U, 2500, 500U, 0U, 1U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
 static uint32_t last_telemetry_ms;
 static char telemetry_frame[ROOM_GUARD_FRAME_CAPACITY];
 
@@ -128,16 +129,29 @@ int main(void)
     continue;
 #endif
 #if ROOM_GUARD_DEVICE_TEST == 2
-    /* Fast USB diagnostics are independent of the two-second cloud cadence. */
+    /* Fast USB diagnostics are independent of cloud delivery. */
     RoomGuard_DeviceTest_Tick(&huart2);
+    ControlCommand command;
+    if (!reading.threshold) reading.threshold = ROOM_GUARD_INPUT_THRESHOLD;
+    if (RoomGuard_UART_Command(&command)) {
+      if (command.buzz) {
+        (void)RoomGuard_BuzzerTestStart(&buzzer_test, command.id, HAL_GetTick());
+      } else {
+        reading.threshold = (uint16_t)command.threshold;
+        reading.command_id = command.id;
+      }
+    }
     uint16_t latest_light, latest_temperature;
-    if (RoomGuard_GetLatestFiltered(&latest_light, &latest_temperature) == HAL_OK) {
-      alarm_state.active = RoomGuard_InputAlarmActive(latest_light, latest_temperature);
-      HAL_GPIO_WritePin(ALARM_OUTPUT_PORT, ALARM_OUTPUT_PIN,
-                        alarm_state.active ? GPIO_PIN_SET : GPIO_PIN_RESET);
-      HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
-                        alarm_state.active ? GPIO_PIN_SET : GPIO_PIN_RESET);
-    } /* A detected ADC failure preserves the previous output state. */
+    if (RoomGuard_GetLatestFiltered(&latest_light, &latest_temperature) == HAL_OK)
+      alarm_state.active = RoomGuard_InputAlarmAt(latest_light, latest_temperature, reading.threshold);
+    /* An ADC failure preserves the sensor alarm, but never extends a test pulse. */
+    reading.alarm = RoomGuard_BuzzerOutput(alarm_state.active, &buzzer_test, HAL_GetTick()) ? 1U : 0U;
+    reading.buzzer_test = buzzer_test.active ? 1U : 0U;
+    reading.buzzer_command_id = buzzer_test.command_id;
+    HAL_GPIO_WritePin(ALARM_OUTPUT_PORT, ALARM_OUTPUT_PIN,
+                      reading.alarm ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
+                      reading.alarm ? GPIO_PIN_SET : GPIO_PIN_RESET);
 #endif
     uint32_t now = HAL_GetTick();
     /* Unsigned subtraction also works when the millisecond counter wraps. */
@@ -155,7 +169,6 @@ int main(void)
       reading.simulated = 0U;
       reading.temperature_centi_c = 0; /* Not a temperature; receiver publishes null. */
       reading.faults = 0U;
-      reading.alarm = alarm_state.active ? 1U : 0U; /* Either EMA input >= 500 counts, not Celsius. */
 #else
       /* Five samples per stage: ten seconds each, eighty seconds per cycle. */
       reading.temperature_centi_c = demo_temperatures[(reading.sequence / 5U) % 8U];
@@ -166,9 +179,9 @@ int main(void)
 #endif
       /* Local outputs do not depend on successful UART or cloud delivery. */
       HAL_GPIO_WritePin(ALARM_OUTPUT_PORT, ALARM_OUTPUT_PIN,
-                        alarm_state.active ? GPIO_PIN_SET : GPIO_PIN_RESET);
+                        reading.alarm ? GPIO_PIN_SET : GPIO_PIN_RESET);
       HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
-                        alarm_state.active ? GPIO_PIN_SET : GPIO_PIN_RESET);
+                        reading.alarm ? GPIO_PIN_SET : GPIO_PIN_RESET);
       size_t length = RoomGuard_Format(telemetry_frame,
                                       sizeof(telemetry_frame), &reading);
       if (length > 0U)

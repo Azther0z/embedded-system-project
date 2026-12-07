@@ -20,7 +20,7 @@ case "${1:-}" in
     # No real credentials are copied into the check build, even if present.
     stage="$repo_dir/.build/compile-check/room_guard_cloud"
     mkdir -p "$stage"
-    cp "$sketch/room_guard_cloud.ino" "$sketch/telemetry.h" "$sketch/uart_frame.h" "$stage/"
+    cp "$sketch/room_guard_cloud.ino" "$sketch/telemetry.h" "$sketch/uart_frame.h" "$sketch/control.h" "$stage/"
     cp "$sketch/secrets.example.h" "$stage/secrets.h"
     exec "$cli" --config-file "$config" compile --fqbn "$fqbn" \
       --build-path "$repo_dir/.build/esp32-check" "$stage"

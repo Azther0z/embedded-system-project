@@ -7,6 +7,17 @@
 /* Rounded EMA ADC counts; either input at the threshold activates alarm. */
 #define ROOM_GUARD_INPUT_THRESHOLD 500U
 bool RoomGuard_InputAlarmActive(uint16_t light, uint16_t temperature);
+bool RoomGuard_InputAlarmAt(uint16_t light, uint16_t temperature, uint16_t threshold);
+
+typedef struct {
+  uint32_t command_id, started_ms;
+  bool active;
+} RoomGuardBuzzerTest;
+
+/* A repeated ID never restarts the pulse. Unsigned elapsed time handles wrap. */
+bool RoomGuard_BuzzerTestStart(RoomGuardBuzzerTest *state, uint32_t id, uint32_t now);
+bool RoomGuard_BuzzerTestActive(RoomGuardBuzzerTest *state, uint32_t now);
+bool RoomGuard_BuzzerOutput(bool sensor_alarm, RoomGuardBuzzerTest *test, uint32_t now);
 
 /* Simulated-mode temperatures are hundredths of a degree Celsius. */
 

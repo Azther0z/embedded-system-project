@@ -28,3 +28,9 @@ trap 'rm -rf "$test_dir"' EXIT HUP INT TERM
   -I"$repo_dir/project/Core/Inc" \
   "$repo_dir/tests/test_filter.c" -o "$test_dir/test_filter"
 "$test_dir/test_filter"
+
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -pedantic \
+  -I"$repo_dir/esp32/room_guard_cloud" -I"$repo_dir/project/Core/Inc" \
+  "$repo_dir/project/Core/Src/room_guard_alarm.c" \
+  "$repo_dir/tests/test_control.c" -o "$test_dir/test_control"
+"$test_dir/test_control"
